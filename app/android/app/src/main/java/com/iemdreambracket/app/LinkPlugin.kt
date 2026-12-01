@@ -156,9 +156,15 @@ class LinkPlugin : Plugin() {
     private fun rangeStart(rangeHeader: String?): Long? =
         rangeHeader?.let { Regex("^bytes=(\\d+)-").find(it)?.groupValues?.get(1)?.toLongOrNull() }
 
+    // §126: activeNetwork said "not cellular" on 4G with Wi-Fi off (HyperOS, screen off), so the app never knew it was on
+    // mobile data: now it's on mobile data when a cellular network carries the internet and no Wi-Fi/Ethernet one does
+    @Suppress("DEPRECATION")
     private fun onMobileData(): Boolean = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java)
-        cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        val nets = cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) }
+            .filter { it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) }
+        nets.none { it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) || it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) } &&
+            nets.any { it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) }
     }.getOrDefault(false)
 
     inner class CacheWriter(private val key: String, private val mime: String, private val expected: Long) {
@@ -427,6 +433,12 @@ class LinkPlugin : Plugin() {
             while (true) {
                 delay(4000L)
                 if (!paired()) continue
+                // §121 7: hidden with nothing playing, the redials (which HyperOS's background network can't complete)
+                // kept iroh busy at ~3.4 % CPU until Android killed the app; the link waits for the app to come back
+                if (idleInBackground()) {
+                    if (SystemClock.elapsedRealtime() - hiddenAt >= 60_000L) park()
+                    continue
+                }
                 val c = conn
                 if (c != null) {
                     val reason = runCatching { c.closeReason() }.getOrNull()?.toString()
@@ -459,6 +471,7 @@ class LinkPlugin : Plugin() {
         networkJob = scope.launch {
             delay(800L) // one switch reports several times
             if (!paired()) return@launch
+            if (idleInBackground()) return@launch park() // §121 7: opening the app dials afresh
             activeLanBase = null
             activeLanToken = null
             // §105 F: iroh moves a live connection to the new network by itself. Only when it doesn't answer within
@@ -490,6 +503,37 @@ class LinkPlugin : Plugin() {
     override fun handleOnDestroy() {
         runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback) }
         super.handleOnDestroy()
+    }
+
+    @Volatile private var hidden = false
+    @Volatile private var hiddenAt = 0L
+
+    /** Out of sight with no song and no Import/Sync job: nothing needs the PC until the app is opened again. */
+    private fun idleInBackground() = hidden && !MediaPlaybackService.running && !BulkWorkService.running
+
+    override fun handleOnStop() {
+        super.handleOnStop()
+        hiddenAt = SystemClock.elapsedRealtime()
+        hidden = true
+    }
+
+    override fun handleOnStart() {
+        super.handleOnStart()
+        hidden = false
+    }
+
+    /** Closes the connection and the endpoint (its network watching costs CPU too); endpoint() builds a new one later. */
+    private suspend fun park() {
+        val oldConn = conn
+        if (oldConn == null && endpoint == null) return
+        Log.i(TAG, "in the background with nothing playing: link parked until the app is opened")
+        runCatching { oldConn?.close(0L, "background".toByteArray()) }
+        // shut down under the lock: a dial from reopening the app waits instead of binding a 2nd endpoint (§84 A)
+        endpointLock.withLock {
+            endpoint?.let { runCatching { withTimeout(10_000L) { it.shutdown() } } }
+            endpoint = null
+        }
+        connLock.withLock { if (conn === oldConn) conn = null }
     }
 
     override fun handleOnResume() {
@@ -1401,7 +1445,12 @@ class LinkPlugin : Plugin() {
     /** §93 Batch 6: the page's own guess (navigator.connection) isn't filled in by Android's WebView. */
     @PluginMethod
     fun network(call: PluginCall) {
-        call.resolve(JSObject().put("mobile", onMobileData()))
+        val online = runCatching {
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            @Suppress("DEPRECATION")
+            cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true }
+        }.getOrDefault(true)
+        call.resolve(JSObject().put("mobile", onMobileData()).put("online", online))
     }
 
     @PluginMethod

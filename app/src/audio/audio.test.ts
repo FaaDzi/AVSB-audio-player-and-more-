@@ -182,6 +182,9 @@ function mockAudioContext() {
       cancelScheduledValues: (t: number) => {
         scheduled.push({ node: nodeName, param: paramName, method: 'cancelScheduledValues', args: [t] })
       },
+      setValueCurveAtTime: (curve: Float32Array, t: number, d: number) => {
+        scheduled.push({ node: nodeName, param: paramName, method: 'setValueCurveAtTime', args: [curve.length, t, d] })
+      },
     }
   }
 
@@ -284,6 +287,51 @@ describe('click-free transitions in galleryPlayer & player', () => {
       scheduled.length = 0
       gp.setBalance(3)
       expect(scheduled.filter((s) => s.method === 'linearRampToValueAtTime').length).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('§121: a gapless next song that started on the audio clock is shown by tick(), without its ended event', () => {
+    vi.useFakeTimers()
+    try {
+      const { ctx } = mockAudioContext()
+      const gp = new GalleryPlayer(ctx as unknown as AudioContext)
+      const buf = (ctx as unknown as AudioContext).createBuffer(2, 48000, 48000)
+      gp.setBuffer(buf)
+      gp.play()
+      const advanced = vi.fn()
+      gp.onAdvance = advanced
+      gp.queueNext((ctx as unknown as AudioContext).createBuffer(2, 96000, 48000))
+      gp.tick()
+      expect(advanced).not.toHaveBeenCalled()
+      ctx.currentTime = 3 // past the first song's end: the next one is playing, no 'ended' arrived
+      gp.tick()
+      expect(advanced).toHaveBeenCalledTimes(1)
+      expect(gp.duration).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('§124: in a crossfade, tick() leaves the old song playing until it has run out', () => {
+    vi.useFakeTimers()
+    try {
+      const { ctx } = mockAudioContext()
+      const gp = new GalleryPlayer(ctx as unknown as AudioContext)
+      gp.setBuffer((ctx as unknown as AudioContext).createBuffer(2, 480000, 48000)) // 10 s
+      gp.play()
+      const advanced = vi.fn()
+      gp.onAdvance = advanced
+      gp.queueNext((ctx as unknown as AudioContext).createBuffer(2, 96000, 48000), undefined, 2) // the mock clock starts at 1: song 1 ends at 11, song 2 starts at 9
+      ctx.currentTime = 10 // mid-fade: both sound
+      gp.tick()
+      expect(advanced).not.toHaveBeenCalled()
+      expect(gp.duration).toBe(10)
+      ctx.currentTime = 11.1
+      gp.tick()
+      expect(advanced).toHaveBeenCalledTimes(1)
+      expect(gp.duration).toBe(2)
     } finally {
       vi.useRealTimers()
     }

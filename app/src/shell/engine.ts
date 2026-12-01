@@ -21,7 +21,7 @@ import { loadFit } from '../fit/fit'
 import { loadDatabase, type Database } from './database/catalog'
 import { soundCurve, targetsFor, type SoundResult } from './sound/soundCurve'
 import { getSound } from './sound/soundState'
-import { onMobileData, onNetworkChange, phoneLink } from './linkClient'
+import { isOnline, onMobileData, onNetworkChange, phoneLink } from './linkClient'
 
 let adaptiveLowData = false
 export const isAdaptiveLowDataActive = () => adaptiveLowData
@@ -33,7 +33,7 @@ function recordPcStreamThroughput(bytes: number, elapsedMs: number, isLowData: b
   const mbps = (bytes * 8) / (elapsedMs / 1000) / 1_000_000
   if (!isLowData && mbps < 1.5 && getSetting('auto_lowdata_on_weak') !== false && !adaptiveLowData) {
     autoLowDataOn(`PC stream throughput low (${mbps.toFixed(1)} Mbps). Enabled Low Data mode for smoother playback.`, true)
-  } else if (adaptiveLowData && mbps >= 8.0 && getSetting('stream_quality') !== 'Low Data (~128 kbps)') {
+  } else if (adaptiveLowData && mbps >= 8.0 && !onMobileData() && getSetting('stream_quality') !== 'Low Data (~128 kbps)') {
     autoLowDataOff(`PC stream throughput healthy (${mbps.toFixed(1)} Mbps). Resumed full quality streaming.`)
   }
 }
@@ -80,6 +80,7 @@ function autoLowDataOn(why: string, forgivable = false) {
   recheckStep = 0
   recheckPasses = 0
   scheduleRecheck()
+  restreamAtQuality('Low Data (auto) on')
   return true
 }
 
@@ -90,20 +91,21 @@ function autoLowDataOff(why: string) {
   adaptiveLowData = false
   logLine('INFO', 'Network', why)
   lowDataListeners.forEach((l) => l())
+  restreamAtQuality('Lossless back')
 }
 
-/** The owner's "Check the PC connection" (or the quiet re-check): a pass brings lossless back from the next song. */
+/** The owner's "Check the PC connection" (or the quiet re-check): a pass brings lossless back, the playing song too. */
 export function noteLinkCheck(mbps: number, latencyMs: number) {
   if (!linkCheckPasses(mbps, latencyMs)) return false
-  autoLowDataOff(`Link check passed (${mbps.toFixed(1)} Mbps, ${Math.round(latencyMs)} ms): lossless from the next song`)
+  autoLowDataOff(`Link check passed (${mbps.toFixed(1)} Mbps, ${Math.round(latencyMs)} ms): lossless again`)
   return true
 }
 
-function scheduleRecheck(soon = false) {
+function scheduleRecheck(delayMs?: number) {
   clearTimeout(recheckTimer)
   if (!adaptiveLowData || !phoneLink?.testSpeed) return
   const min = RECHECK_MIN[Math.min(recheckStep, RECHECK_MIN.length - 1)]
-  recheckTimer = setTimeout(() => { void recheck() }, soon ? 30_000 : min * 60_000)
+  recheckTimer = setTimeout(() => { void recheck() }, delayMs ?? min * 60_000)
 }
 
 async function recheck() {
@@ -114,20 +116,21 @@ async function recheck() {
   if (!adaptiveLowData) return
   const passed = Boolean(r?.connected && !r.skipped && linkCheckPasses(r.speedMbps ?? 0, r.latencyMs ?? Infinity))
   recheckPasses = passed ? recheckPasses + 1 : 0
-  // two passes in a row, half a minute apart, before trusting it again
+  // two passes in a row, 10 s apart, before trusting it again
   if (recheckPasses >= 2) noteLinkCheck(r!.speedMbps ?? 0, r!.latencyMs ?? 0)
-  else scheduleRecheck(passed)
+  else scheduleRecheck(passed ? 10_000 : undefined)
 }
 const lowDataListeners = new Set<() => void>()
 /** The Now Playing pill follows the automatic switch. */
 export const useAdaptiveLowData = () =>
   useSyncExternalStore((l) => { lowDataListeners.add(l); return () => { lowDataListeners.delete(l) } }, () => adaptiveLowData)
 onNetworkChange((mobile) => {
+  logLine('INFO', 'Network', mobile ? 'On mobile data' : 'On Wi-Fi')
   if (mobile || !adaptiveLowData) return
-  clearTimeout(recheckTimer)
-  adaptiveLowData = false
-  logLine('INFO', 'Network', 'On Wi-Fi: Low Data (auto) is off from the next song')
-  lowDataListeners.forEach((l) => l())
+  // §126: back on Wi-Fi, check the link now (twice, 10 s apart) before lossless comes back, rather than minutes later
+  recheckStep = 0
+  recheckPasses = 0
+  scheduleRecheck(5_000)
 })
 
 /** The song's file on the dev server. Electron serves the same paths once the shell moves there. */
@@ -275,7 +278,7 @@ export function findHigherQualityPcTrack(t: Track): Track | undefined {
  * 3. Normal Mode: Highest quality between PC and phone wins.
  */
 export function resolveBestTrack(t: Track): Track | null {
-  const isOffline = Boolean(getSetting('offline_mode')) || !navigator.onLine
+  const isOffline = Boolean(getSetting('offline_mode')) || !isOnline()
   const isLowData = getSetting('stream_quality') === 'Low Data (~128 kbps)' || Boolean(getSetting('lowdata'))
   const isPc = t.source === 'pc' || t.path.startsWith('pc:')
 
@@ -344,6 +347,7 @@ function streamSong(t: Track, from = 0): StreamSong {
   // §112 B: Low Data can't seek (it's encoded live), so a start partway asks the PC to encode from that second
   const base = low && pcAudioBase && from > 0 ? Math.floor(from) : 0
   streamBase = base
+  streamLive = low
   el.src = pcAudioBase ? `${pcAudioBase}/${low ? 'low' : 'raw'}/${t.path.slice(3)}${base ? `?t=${base}` : ''}` : audioUrl(t)
   // §90 E: a stream that ends well before the song's length was cut short (the PC's encoder stopped): its cached copy
   // goes, so the next play fetches it whole
@@ -382,6 +386,21 @@ async function resumeCut(at: number) {
 }
 /** Where the playing Low Data stream starts in its song (s); 0 for a whole one. */
 let streamBase = 0
+/** §121: the playing stream is Low Data (encoded live, so it can't seek). */
+let streamLive = false
+/**
+ * §126: the playing PC stream changes quality from where it is (stutter on mobile data, lossless back on Wi-Fi) instead
+ * of at the next song. Not while a song is loading or the next one is already lined up.
+ */
+function restreamAtQuality(why: string) {
+  const t = loaded
+  if (!t || !isPcTrack(t) || switching || queued || streamLive === lowDataFor(t)) return
+  const at = livePosition()
+  logLine('INFO', 'Network', `${why}: "${t.title}" goes on from ${clock(at)} as ${lowDataFor(t) ? 'Low Data' : 'lossless'}`)
+  void playTrack(t, wantPlaying, at, true)
+}
+/** When the music was last paused (performance.now()); 0 while playing. */
+let pausedAt = 0
 /** The phone's own HTTP server for PC songs; the WebView's request hook couldn't serve an audio element's ranges. */
 let pcAudioBase = ''
 void phoneLink?.audioBase?.().then((r) => { pcAudioBase = r.base }).catch(() => {})
@@ -394,14 +413,27 @@ const streamLevel = (t: Track) =>
 
 /** Throughput of a stream, from how fast its element buffers, for the automatic Low Data switch. */
 function watchThroughput(t: Track, el: HTMLAudioElement, low: boolean) {
-  const from = performance.now()
+  // §124: timed only while it plays. A song opened paused (where you left off) loaded for 20 minutes before Play,
+  // which read as 0.1 Mbps and turned Low Data on; one that finished loading while paused says nothing either
+  let ran = 0
+  let since: number | null = null
+  const onPlaying = () => { since ??= performance.now() }
+  const onPause = () => {
+    if (since !== null) ran += performance.now() - since
+    since = null
+  }
   const onProgress = () => {
     const end = el.buffered.length ? el.buffered.end(el.buffered.length - 1) : 0
     if (!t.sec || end < t.sec - 1) return
     el.removeEventListener('progress', onProgress)
+    el.removeEventListener('playing', onPlaying)
+    el.removeEventListener('pause', onPause)
+    if (since === null) return
     const bytes = low ? (128_000 / 8) * t.sec : t.size
-    recordPcStreamThroughput(bytes, performance.now() - from, low)
+    recordPcStreamThroughput(bytes, ran + performance.now() - since, low)
   }
+  el.addEventListener('playing', onPlaying)
+  el.addEventListener('pause', onPause)
   el.addEventListener('progress', onProgress)
 }
 
@@ -446,6 +478,8 @@ function getPlayer(): GalleryPlayer {
   const p = new GalleryPlayer(nextCtx)
   player = p
   nextCtx.addEventListener('statechange', () => {
+    // §124: the audio resting while paused (§123) and waking for play, in the log
+    if (ctx === nextCtx && nextCtx.state !== 'closed') logLine('DEBUG', 'Player', `Audio ${nextCtx.state === 'suspended' ? 'resting' : 'awake'}`)
     if (nextCtx.state !== 'closed' || ctx !== nextCtx) return
     logLine('WARN', 'Player', 'AudioContext closed by audio device or renderer')
     setEngineBuffering(false)
@@ -453,14 +487,20 @@ function getPlayer(): GalleryPlayer {
     ctx = null
     lastEq = ''
   })
-  p.onStalled = (stalled) => setEngineBuffering(stalled)
+  p.onStalled = (stalled) => {
+    if (stalled) logLine('INFO', 'Player', `Waiting for the song at ${clock(livePosition())} of "${loaded?.title ?? '?'}", ${songKind()}`)
+    setEngineBuffering(stalled)
+  }
   p.onInterrupted = () => window.dispatchEvent(new Event(STREAM_INTERRUPTED))
   p.onCut = (at) => void resumeCut(at)
   p.onEnded = () => {
+    logLine('INFO', 'Player', `"${loaded?.title ?? '?'}" ended (${songKind()}), nothing queued after it: asking for the next song`)
     setEngineBuffering(false)
     events.onEnded?.()
   }
   p.onAdvance = () => {
+    const mix = Boolean(getSetting('automix'))
+    logLine('INFO', 'Player', `"${queued?.title ?? '?'}" took over from "${loaded?.title ?? '?'}" (${mix ? 'AutoMix' : 'gapless'})`)
     const t = queued
     queued = null
     loaded = t
@@ -492,6 +532,9 @@ function getPlayer(): GalleryPlayer {
       })
       .catch((e: unknown) => { if (mine === token) logLine('WARN', 'Player', `Couldn't prepare the next song: ${String(e)}`) })
   }
+  // §121: the next song starts on the audio clock, but the page only heard of it on the old one's late or lost
+  // 'ended' (hidden page): the title and bar stayed on the old song until a seek
+  const tickId = window.setInterval(() => (ctx === nextCtx ? p.tick() : window.clearInterval(tickId)), 1000)
   applyEq()
   applyVolume()
   logLine('INFO', 'Player', `Audio started at ${ctx.sampleRate} Hz`)
@@ -676,6 +719,17 @@ export async function playTrack(t: Track, autostart = true, startAt = 0, exact =
     direct = false
     setDirectView({ info: null })
     void DirectDac.stop().catch(() => {})
+  }
+  // §121: with 360 off, a loaded 360 worklet keeps every mode on its thread (drops that sounded sped up): a song
+  // change is a quiet moment to start the audio afresh without it
+  if (player && ctx && player.spatial.workletIdle) {
+    logLine('INFO', 'Player', '360 is off: starting the audio again without its worklet')
+    const old = ctx
+    player.fadeStop()
+    player = null
+    ctx = null
+    lastEq = ''
+    window.setTimeout(() => void old.close().catch(() => {}), 300)
   }
   const p = getPlayer()
   wantPlaying = autostart
@@ -972,7 +1026,16 @@ const directPosition = () => {
   return Math.min(s.position + run, s.duration || Infinity)
 }
 
-export function setPaused(paused: boolean) {
+/** §124: what the loaded song plays from, for the log. */
+const songKind = () => (direct ? 'Direct to DAC' : !loaded ? 'nothing loaded' : !isPcTrack(loaded) ? 'file on the phone' : streamLive ? 'Low Data stream' : 'lossless stream')
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+/** §124: a jump this far (s) past what a Low Data stream has received restarts it there rather than waiting. */
+const LOW_DATA_JUMP_WAIT_S = 15
+/** §124: where a pause left the song; a long-paused stream that Chromium unloaded reads 0 afterwards. */
+let pausedPosition = 0
+
+export function setPaused(paused: boolean, why = 'in the app') {
+  if (paused !== !wantPlaying || switching) logLine('INFO', 'Player', `${paused ? 'Paused' : 'Play'} (${why}) at ${clock(livePosition())} of "${loaded?.title ?? '?'}", ${songKind()}${switching ? ', while loading' : ''}`)
   wantPlaying = !paused
   // back from a pause (maybe from the notification, with the app away): wake the PC link before the stream needs it
   if (!paused && loaded && isPcTrack(loaded)) void phoneLink?.ping?.().catch(() => {})
@@ -983,8 +1046,20 @@ export function setPaused(paused: boolean) {
   }
   // while a song loads the player still holds the old one: playing now would bring it back
   if (!player || switching) return
-  if (paused) player.pause()
-  else {
+  const pausedFor = pausedAt ? performance.now() - pausedAt : 0
+  pausedAt = paused ? performance.now() : 0
+  if (paused) {
+    player.pause()
+    pausedPosition = livePosition()
+  }
+  // §121: a long pause lets Chromium unload the stream; reloaded, a Low Data stream can't seek back, so it played
+  // from the start while the bar went on from the pause: it comes again from the shown second instead. §124: from
+  // the second noted at the pause; the unloaded element's own time reads 0 by then
+  else if (streamLive && loaded && isPcTrack(loaded) && pausedFor > 30_000) {
+    const at = pausedPosition
+    logLine('INFO', 'Player', `Low Data stream paused ${Math.round(pausedFor / 1000)} s: starting it again from ${Math.floor(at)} s`)
+    void playTrack(loaded, true, at, true)
+  } else {
     player.play()
     logResume()
   }
@@ -1004,6 +1079,8 @@ function logResume() {
 }
 
 export function seekTo(seconds: number) {
+  logLine('INFO', 'Player', `Jump from ${clock(livePosition())} to ${clock(seconds)} of "${loaded?.title ?? '?'}", ${songKind()}${switching ? ', while loading' : ''}`)
+  if (!wantPlaying) pausedPosition = seconds
   if (direct && !switching) {
     directState = { ...directState, position: seconds, at: performance.now() }
     void DirectDac.seek({ seconds }).catch(() => {})
@@ -1011,7 +1088,12 @@ export function seekTo(seconds: number) {
   else if (partialPlaying && player && seconds >= player.duration - 1) seekAfterSwap = seconds
   // a Low Data stream that starts partway has nothing before its start: it comes again from there
   else if (streamBase > 0 && seconds < streamBase && loaded) void playTrack(loaded, wantPlaying, seconds, true)
-  else {
+  // §124 (§116 4): Low Data is encoded live and can't jump ahead of what has arrived; far past it, the PC starts
+  // encoding at that second instead (a short jump just waits for the bytes)
+  else if (streamLive && loaded && isPcTrack(loaded) && player && seconds > player.bufferedTo + LOW_DATA_JUMP_WAIT_S) {
+    logLine('INFO', 'Player', `Low Data has up to ${clock(player.bufferedTo)}: starting it again from ${clock(seconds)}`)
+    void playTrack(loaded, wantPlaying, seconds, true)
+  } else {
     seekAfterSwap = null
     player?.seek(seconds)
   }

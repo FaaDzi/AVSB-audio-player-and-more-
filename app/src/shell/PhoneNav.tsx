@@ -87,7 +87,7 @@ export function PhoneMini() {
 
 function PhoneMiniPlayer() {
   const position = useLivePosition()
-  const { current, playing, loading, setPlaying, setNowPlaying, step, data, replaceData, closed, closePlayer } = useShell()
+  const { current, playing, loading, setPlaying, nowPlaying, setNowPlaying, step, data, replaceData, closed, closePlayer } = useShell()
   const isBuffering = useIsBuffering()
   useFavorites()
   const coverStyle = useCoverStyle(current?.cover)
@@ -95,7 +95,8 @@ function PhoneMiniPlayer() {
   const done = current.sec ? Math.min(1, position / current.sec) : 0
   return (
     <div className="ms-pmini" style={coverStyle}>
-      <WaveTrack share={done} seconds={current.sec} moving={playing} compact />
+      {/* §124: under the full player it can't be seen, and its frame loop doubled the drawing */}
+      <WaveTrack share={done} seconds={current.sec} moving={playing && !nowPlaying} compact />
       <button type="button" className="ms-pmini-open" aria-label="Open Now Playing" onClick={() => setNowPlaying(true)}>
         <div className={`ms-pmini-art-wrap ${playing ? 'playing' : 'paused'}`} style={{ position: 'relative', display: 'inline-flex', overflow: 'hidden', flex: 'none' }}>
           <Cover id={current.cover} className="ms-pmini-art" genre={current.genre} speciality={current.category} title={current.title} />

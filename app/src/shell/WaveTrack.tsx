@@ -32,7 +32,8 @@ export const WAVE = {
   calm: 0.35, calmEdge: 56,
   /** Humps fade in over this much at the start and before the handle. */
   fade: 28,
-  rampMs: 400, tickMs: 16,
+  /** §124: the whole loop (handle and wave) runs at 45 a second: each pass makes the page composite a frame. */
+  rampMs: 400, tickMs: 1000 / 45,
   /** The position arrives twice a second (engine.ts); in between, the bar's end and the handle glide over this long. */
   glideMs: 550,
   /** With the song's length known, they run at the song's own speed; a report that differs is eased in over this. */
@@ -186,7 +187,6 @@ export function WaveTrack({ share, moving, compact = false, seconds = 0 }: { sha
     // the canvas size, from the resize watcher: reading it while drawing would force a layout pass on every frame
     let w = el.clientWidth
     let h = el.clientHeight
-    let drawnRamp = -1
     let frame = 0
     // stop drawing while the track can't be seen: scrolled away, a hidden panel, or the window minimised
     let onScreen = true
@@ -211,7 +211,7 @@ export function WaveTrack({ share, moving, compact = false, seconds = 0 }: { sha
     // the handle's own size from the stylesheet, read once (the bounce sets height and top inline)
     const handleBox = { height: handle?.offsetHeight ?? 0, top: handle?.offsetTop ?? 0 }
 
-    // the handle moves on every frame (a 120 Hz screen too); the canvas below is drawn at most 60 times a second
+    // §124: the handle moves with the wave, 45 times a second; on every display frame (120 Hz) the page cost ~1 core
     const placeHandle = (now: number) => {
       const shown = s.shownAt(now)
       if (handle) {
@@ -297,6 +297,12 @@ export function WaveTrack({ share, moving, compact = false, seconds = 0 }: { sha
         last = 0
         return
       }
+      // §124: 45 a second on a fixed clock, so 60 Hz and 120 Hz screens both average 45
+      if (lastTick && now - lastTick < WAVE.tickMs - 1) {
+        frame = requestAnimationFrame(tick)
+        return
+      }
+      lastTick = !lastTick || now - lastTick > 2 * WAVE.tickMs ? now : lastTick + WAVE.tickMs
       const dt = last ? now - last : 0
       last = now
       s.ramp = target ? Math.min(1, s.ramp + dt / WAVE.rampMs) : Math.max(0, s.ramp - dt / WAVE.rampMs)
@@ -316,15 +322,7 @@ export function WaveTrack({ share, moving, compact = false, seconds = 0 }: { sha
         // the front layer: the highs and the overall intensity together
         amounts[2] = (amounts[2] + level.amount) / 2
       }
-      // at most 60 a second; the frame that finishes a ramp is drawn at once. (This used to also pass on every frame
-      // once the ramp was done, so a playing wave redrew at the screen's full rate: 100-120 a second.)
-      placeHandle(now)
-      const rampDone = s.ramp === target && drawnRamp !== s.ramp
-      if (now - lastTick >= WAVE.tickMs || rampDone) {
-        lastTick = now
-        drawnRamp = s.ramp
-        s.draw()
-      }
+      s.draw()
       // while playing it keeps going even with a flat wave: the bar's end and the handle glide
       if (moving || s.ramp > 0) frame = requestAnimationFrame(tick)
       else frame = 0

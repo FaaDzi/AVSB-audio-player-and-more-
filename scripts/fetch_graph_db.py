@@ -70,6 +70,8 @@ def fetch_db(out: Path, book_url: str, data_url: str, quiet: bool = False):
 
 
 SKIP_SITES = {"crinacle"}
+# §125: labs that squig.link's site directory doesn't list (found by search; there's no lab index). Type → usernames.
+EXTRA_LABS = {"IEMs": ["namedkenn", "spectrum", "easypicks", "64audio"]}
 
 
 def squig_all(db_type: str, workers: int):
@@ -79,7 +81,9 @@ def squig_all(db_type: str, workers: int):
         if s["username"] in SKIP_SITES:
             continue
         for db in s["dbs"]:
-            if db["type"] != db_type:
+            # §125: the directory's "Earbuds" databases are measured on an in-ear rig too: they go in with the IEMs
+            earbuds = db_type == "IEMs" and db["type"] == "Earbuds"
+            if db["type"] != db_type and not earbuds:
                 continue
             if s["urlType"] == "root":
                 base = "https://squig.link"
@@ -92,7 +96,13 @@ def squig_all(db_type: str, workers: int):
             if not base:
                 continue
             data_url = base + db["folder"].rstrip("/") + "/data/"
-            jobs.append((ROOT / "data" / "raw" / "squig_dbs" / db_type / s["username"], data_url + "phone_book.json", data_url))
+            folder = s["username"] + ("-earbuds" if earbuds else "")
+            jobs.append((ROOT / "data" / "raw" / "squig_dbs" / db_type / folder, data_url + "phone_book.json", data_url))
+    listed = {s["username"] for s in sites}
+    for user in EXTRA_LABS.get(db_type, []):
+        if user not in listed:
+            data_url = f"https://squig.link/lab/{user}/data/"
+            jobs.append((ROOT / "data" / "raw" / "squig_dbs" / db_type / user, data_url + "phone_book.json", data_url))
 
     def run(job):
         out, book, data = job

@@ -100,6 +100,7 @@ public class MediaPlaybackService extends Service {
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : 0;
         ServiceCompat.startForeground(this, MediaPlaybackPlugin.NOTIFICATION_ID, n, type);
         running = true;
+        plugin.keepPageAwake(true);
         boolean playingNow = intent == null || intent.getBooleanExtra("playing", true);
         if (playingNow) acquireLocks();
         else releaseLocks();
@@ -109,6 +110,8 @@ public class MediaPlaybackService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        MediaPlaybackPlugin p = MediaPlaybackPlugin.instance;
+        if (p != null) p.keepPageAwake(false);
         if (activeService == this) activeService = null;
         releaseLocks();
         // the notification goes with the service: paused songs keep the service (MediaPlaybackPlugin.PAUSED_KEEP_MS),

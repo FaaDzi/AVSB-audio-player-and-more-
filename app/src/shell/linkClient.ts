@@ -36,8 +36,12 @@ export function onNetworkChange(cb: (mobile: boolean) => void) {
   mobileListeners.add(cb)
   return () => { mobileListeners.delete(cb) }
 }
+let onlineNow = true
+/** §126: Android's answer; the background WebView's navigator.onLine stayed false on 4G and stopped the next song. */
+export const isOnline = () => (phoneLink ? onlineNow : typeof navigator === 'undefined' || navigator.onLine)
 function pollNetwork() {
-  void phoneLink?.network?.().then(({ mobile }) => {
+  void phoneLink?.network?.().then(({ mobile, online }) => {
+    onlineNow = online ?? true
     if (mobile === mobileNow) return
     mobileNow = mobile
     mobileListeners.forEach((l) => l(mobile))
@@ -64,7 +68,7 @@ interface LinkPlugin {
   testSpeed?: (o?: { bytes?: number; directOnly?: boolean }) => Promise<PhoneLinkStatus & { skipped?: boolean }>
   isAirplaneMode?: () => Promise<{ airplaneMode: boolean }>
   /** True on mobile data (Android's own answer). */
-  network?: () => Promise<{ mobile: boolean }>
+  network?: () => Promise<{ mobile: boolean; online?: boolean }>
   /** §80 A: the PC's playlists (JSON of SyncState in PC ids); no json when not connected. */
   playlists?: () => Promise<{ json?: string }>
   putPlaylists?: (o: { json: string }) => Promise<void>

@@ -43,7 +43,7 @@ const ACTIONS: Record<string, { sub: () => string; confirm: string; button: stri
 const trailOf = (id: string) => ALL_PAGES.find((p) => p.id === id)?.parent
 
 /** Three panes: the app sidebar, this list with search, then the open page. */
-export function SettingsPage({ initial }: { initial?: string }) {
+export function SettingsPage({ initial, nav }: { initial?: string; nav?: object }) {
   const phone = usePhone()
   // the phone opens on the list unless it was sent to a page (a link from elsewhere in the app)
   const [phonePane, setPhonePane] = useState(Boolean(initial))
@@ -87,9 +87,10 @@ export function SettingsPage({ initial }: { initial?: string }) {
     return true
   }), [phone, phonePane])
 
+  // §121: every go() opens its page, also the same one again after Back (the section alone didn't change: no reopen)
   useEffect(() => {
     if (initial) show(initial)
-  }, [initial])
+  }, [initial, nav])
 
   const ctx: Ctx = {
     get: (id) => (id === '__dark' ? dark : getSetting(id)),

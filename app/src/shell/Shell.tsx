@@ -211,7 +211,7 @@ export function Shell() {
   const setShuffle = useCallback((s: boolean) => { setShuffleState(s); setSetting('shuffle', s); clearQueuedNext() }, [])
   const setAutoplay = useCallback((a: boolean) => { setAutoplayState(a); setSetting('autoplay', a); clearQueuedNext() }, [])
   const setPosition = useCallback((s: number) => { showPosition(s); seekTo(s) }, [])
-  const setPlaying = useCallback((p: boolean) => { setPlayingState(p); setPaused(!p) }, [])
+  const setPlaying = useCallback((p: boolean, why = 'in the app') => { setPlayingState(p); setPaused(!p, why) }, [])
   const [closed, setClosed] = useState(false)
   useEffect(() => { if (playing) setClosed(false) }, [playing])
   const closePlayer = useCallback(() => { setPlaying(false); setClosed(true); dismissNowPlaying() }, [setPlaying])
@@ -323,14 +323,15 @@ export function Shell() {
   }, [queue, data, shuffle, repeat, setPosition, startSong])
 
   // Android (plan §70 C3): the notification, lock screen and headset buttons follow the player
-  const pauseForSleep = useCallback(() => setPlaying(false), [setPlaying])
+  const pauseForSleep = useCallback(() => setPlaying(false, 'sleep timer'), [setPlaying])
   useSleepTimerRunner(current, playing, pauseForSleep)
   const controls = useRef({ setPlaying, step, setPosition, setShuffle, setRepeat, shuffle, repeat })
   controls.current = { setPlaying, step, setPosition, setShuffle, setRepeat, shuffle, repeat }
   useEffect(() => onMediaControls((c) => {
     const k = controls.current
-    if (c.action === 'play') k.setPlaying(true)
-    else if (c.action === 'pause') k.setPlaying(false)
+    const why = c.why ?? 'notification, lock screen or headset'
+    if (c.action === 'play') k.setPlaying(true, why)
+    else if (c.action === 'pause') k.setPlaying(false, why)
     else if (c.action === 'next') k.step(1)
     else if (c.action === 'prev') k.step(-1)
     else if (c.action === 'seek' && c.position != null) k.setPosition(c.position)
@@ -390,6 +391,7 @@ export function Shell() {
       onAdvance: (t) => arrived.current(t),
       onEnded: () => {
         const next = whatsNext.current()
+        logLine('INFO', 'Player', next ? `Next: "${next.title}"` : `Stopped: nothing comes next (end of the queue; Autoplay ${getSetting('autoplay') === false ? 'off' : 'found nothing'}, repeat ${getSetting('repeat') ?? 'off'}${sleepStopsAfterThisSong() ? ', sleep timer' : ''})`)
         if (!next) {
           finishListen.current(true)
           setPlayingState(false)
@@ -556,7 +558,7 @@ export function Shell() {
       case 'database': return <DatabasePage initialKind={r.kind} />
       case 'device': return <DevicePage id={r.id} back={back} />
       case 'tip': return <TipPage id={r.id} back={back} />
-      default: return <SettingsPage initial={r.section} />
+      default: return <SettingsPage initial={r.section} nav={r} />
     }
   }
 
@@ -582,7 +584,8 @@ export function Shell() {
               </>
             ) : (
               <>
-                <span className="ms-spinner" style={{ width: 16, height: 16, borderWidth: 2 }} />
+                {/* §123: an always-mounted spinner kept spinning off screen, ~30 % of a core between them */}
+                {metaBanner && <span className="ms-spinner" style={{ width: 16, height: 16, borderWidth: 2 }} />}
                 <span>Metadata is being refreshed…</span>
               </>
             )}

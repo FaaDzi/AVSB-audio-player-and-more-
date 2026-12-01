@@ -5,6 +5,8 @@
 import { useEffect, useRef } from 'react'
 import { defaultOutput, onDeviceChange } from '../../fit/system'
 import { isAndroid } from '../../platform'
+import { AudioRoute } from '../../audio/speakerGuard'
+import { loadDeviceTable } from '../../fit/detect'
 import type { ToastItem } from '../context'
 import { loadDatabase } from '../database/catalog'
 import { getSetting, setSetting, subscribeSettings } from '../settings/store'
@@ -35,6 +37,25 @@ export function decideForOutput(label: string, map: Record<string, string>, owne
   return { kind: 'stay', id: active }
 }
 
+const nameWords = (s: string) => s.toLowerCase().replace(/\([^)]*\)/g, ' ').split(/[^a-z0-9]+/).filter(Boolean)
+
+/**
+ * §124: the saved device a Bluetooth name belongs to. Every word of its catalog name, model number included, must be
+ * in the Bluetooth name ("soundcore Sleep A30" is not the saved Sleep A20), the brand aside; of several that fit, the longest name wins
+ * ("Galaxy Buds2 Pro" over "Galaxy Buds2"), and a tie decides nothing. Pure, for tests.
+ */
+export function savedByBtName(bt: string, saved: { id: string; name: string }[]): string | null {
+  const said = new Set(nameWords(bt))
+  const fits = saved
+    .map((d) => ({ id: d.id, n: nameWords(d.name) }))
+    // the brand (first word) may be missing: Samsung's buds call themselves "Galaxy Buds2"; at least two words stay
+    .map((d) => ({ ...d, n: said.has(d.n[0]) ? d.n : d.n.slice(1) }))
+    .filter((d) => d.n.length > 1 && d.n.every((w) => said.has(w)))
+  const most = Math.max(0, ...fits.map((d) => d.n.length))
+  const best = fits.filter((d) => d.n.length === most)
+  return best.length === 1 ? best[0].id : null
+}
+
 const readMap = (): Record<string, string> => {
   try { return JSON.parse(String(getSetting('gearbyoutput') ?? '{}')) as Record<string, string> } catch { return {} }
 }
@@ -42,6 +63,42 @@ const readMap = (): Record<string, string> => {
 /** The PC hook: follows the output, remembers your picks per output. Off with Settings → My gear → Follow the output. */
 export function useOutputFollow(toast: (t: ToastItem) => void) {
   const current = useRef<string | null>(null)
+  // §124: on the phone, Bluetooth earbuds and headphones name themselves, so the device follows them; a DAC, a
+  // Bluetooth adapter (wired IEMs on it) or a DAP can't say what's plugged in, so those stay a manual pick
+  useEffect(() => {
+    if (!isAndroid()) return
+    let live = true
+    let lastName: string | null = null
+    const look = () => void Promise.all([AudioRoute.output(), loadDeviceTable(), loadDatabase().catch(() => null)]).then(async ([o, table, db]) => {
+      const name = o.type === 'bluetooth' && o.name ? o.name : null
+      if (!live || name === lastName) return
+      lastName = name
+      current.current = name ? `bt:${name}` : null
+      if (!name || getSetting('followoutput') === false) return
+      const adapter = table.btAdapters.some((d) => d.match.some((p) => { try { return new RegExp(p, 'i').test(name) } catch { return false } }))
+      if (adapter) return
+      const gear = getGear()
+      const owned = gear.owned.map((x) => x.id)
+      const remembered = readMap()[outputKey(`bt:${name}`)]
+      const id = remembered && owned.includes(remembered) ? remembered : savedByBtName(name, owned.map((x) => ({ id: x, name: db?.catalog.byId.get(x)?.name ?? '' })))
+      if (!id || id === gear.active) return
+      const before = gear.active
+      setActive(id)
+      toast({ message: `${name}: ${gearName(id, db?.catalog.byId.get(id)?.name)}`, action: { label: 'Undo', onClick: () => setActive(before) } })
+    }, () => {})
+    look()
+    const sub = AudioRoute.addListener('devices', look)
+    // the device you pick while on these earbuds is the one they remember
+    let lastActive = getGear().active
+    const unsub = subscribeSettings(() => {
+      const a = getGear().active
+      if (a === lastActive) return
+      lastActive = a
+      if (a && current.current) setSetting('gearbyoutput', JSON.stringify({ ...readMap(), [outputKey(current.current)]: a }))
+    })
+    return () => { live = false; void sub.then((x) => x.remove()); unsub() }
+  }, [toast])
+
   useEffect(() => {
     if (isAndroid()) return
     let live = true

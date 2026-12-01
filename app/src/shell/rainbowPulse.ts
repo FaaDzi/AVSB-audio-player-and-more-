@@ -1,6 +1,7 @@
 // The rainbow wash follows the music (§64 polish): while a song plays, its loudness lifts the wash and the balance of
 // bass and treble turns its hue. Two CSS variables on <html>: --wash-energy (0..1) and --wash-hue (deg). Quiet and
 // paused: they ease back to 0. Off with the app's Reduce motion switch.
+import { isAndroid } from '../platform'
 import { engineAnalyser, isLive } from './engine'
 
 let started = false
@@ -20,6 +21,7 @@ export function startRainbowPulse() {
   if (started || typeof window === 'undefined') return
   started = true
   const root = document.documentElement
+  const phone = isAndroid()
   let energy = 0
   let hue = 0
   let bins: Uint8Array<ArrayBuffer> | null = null
@@ -38,9 +40,19 @@ export function startRainbowPulse() {
     raf = 0
     if (document.hidden || covered) return
     raf = requestAnimationFrame(frame)
-    if (now - last < 33) return // about 30 updates a second is plenty for a soft glow
+    // about 30 updates a second is plenty for a soft glow; §123: 15 on the phone, where each one restyles the page
+    // (measured ~45 % of a core at 30 while playing)
+    if (now - last < (phone ? 66 : 33)) return
     last = now
     const reduce = root.dataset.reduceMotion === 'on'
+    // §123: paused (or Reduce motion) and settled: the frame loop stops and a 1 s check waits for the music. A loop
+    // running for nothing kept the WebView drawing at ~60 % of a core with the app just open.
+    if ((reduce || !isLive()) && energy < 0.01 && Math.abs(hue) < 0.5) {
+      cancelAnimationFrame(raf)
+      raf = 0
+      window.setTimeout(schedule, 1000)
+      return
+    }
     const analyser = engineAnalyser()
     let targetEnergy = 0
     let targetHue = hue
@@ -63,8 +75,10 @@ export function startRainbowPulse() {
       targetHue = (treble * 1.6 - bass) * 70
     }
     // quick to rise, slow to fall, like a level meter
-    energy += (targetEnergy - energy) * (targetEnergy > energy ? 0.45 : 0.08)
-    hue += (targetHue - hue) * 0.05
+    // per update; at 15 a second each step is two 30-a-second steps, so it rises and falls just as fast
+    const ease = (k: number) => (phone ? 1 - (1 - k) ** 2 : k)
+    energy += (targetEnergy - energy) * ease(targetEnergy > energy ? 0.45 : 0.08)
+    hue += (targetHue - hue) * ease(0.05)
     put('--wash-energy', energy.toFixed(2))
     put('--wash-hue', `${hue.toFixed(0)}deg`)
 

@@ -133,6 +133,7 @@ public class BulkWorkPlugin extends Plugin {
      */
     private void keepPageAwake(boolean on) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getBridge() == null) return;
+        if (!on && MediaPlaybackService.running) return; // §121: a song is set: the player keeps the page awake
         handler.post(() -> {
             WebView w = getBridge().getWebView();
             if (w == null) return;

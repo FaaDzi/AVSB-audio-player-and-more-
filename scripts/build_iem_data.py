@@ -46,6 +46,8 @@ SQUIG = ROOT / "data" / "raw" / "squig_dbs" / "IEMs"
 SQUIG_REFERENCE = "superreview"   # Super Review's own squig.link database: the reference rig
 SQUIG_SKIP = {"jaytiss"}          # already a source above
 SQUIG_MIN_OVERLAP = 40
+# §125: a smaller squig site (30-39 shared, e.g. namedkenn with the Sleep A30) joins only if its rig agrees closely
+SQUIG_SMALL_OVERLAP, SQUIG_SMALL_RESIDUAL_DB = 30, 1.0
 MAX_RESIDUAL_DB = 2.5
 MAX_VARIANTS = 12   # new tip/switch/filter variants kept per model (rows already in iems.json always stay)
 TARGET = "Harman in-ear 2019"
@@ -224,14 +226,14 @@ def main():
         by_key = {key(n): y for n, y in curves[src].items()}
         shared = sorted(set(ref) & set(by_key))
         squig = src in squig_sources
-        if len(shared) < (SQUIG_MIN_OVERLAP if squig else MIN_OVERLAP):
+        if len(shared) < (SQUIG_SMALL_OVERLAP if squig else MIN_OVERLAP):
             print(f"drop {src}: only {len(shared)} shared IEMs")
             del curves[src]
             continue
         delta = smooth(np.median([ref[k] - by_key[k] for k in shared], axis=0), 1 / 3)
         delta -= np.mean(delta[band_mask(*ALIGN)])
         residual = float(np.median([np.sqrt(np.mean((ref[k] - by_key[k] - delta)[fit] ** 2)) for k in shared]))
-        if squig and residual > MAX_RESIDUAL_DB:
+        if squig and residual > (MAX_RESIDUAL_DB if len(shared) >= SQUIG_MIN_OVERLAP else SQUIG_SMALL_RESIDUAL_DB):
             print(f"drop {src}: residual {residual:.2f} dB over {len(shared)} shared IEMs")
             del curves[src]
             continue
@@ -251,7 +253,7 @@ def main():
         prev = json.loads(OUT.read_text(encoding="utf-8"))["iems"]
         old = {key(i["name"]): i["id"] for i in prev}
         old_loose = {loose(i["name"]): i["id"] for i in prev}
-    iems, seen, seen_loose, ids = [], set(), set(), set(old.values())
+    iems, seen, seen_loose, ids, used = [], set(), set(), set(old.values()), set()
     per_model = defaultdict(int)
     for src in SOURCES + squig_sources:
         for name, y in curves.get(src, {}).items():
@@ -269,11 +271,15 @@ def main():
             dev = y - target
             # the same IEM spelled another way keeps its id too
             iem_id = old.get(key(name)) or old_loose.get(loose(name))
+            # §125: two spellings of one model can both map to the same old id (loose match): only the first keeps it
+            if iem_id in used:
+                iem_id = None
             if not iem_id:
                 iem_id = slug(name)
                 while iem_id in ids:
                     iem_id += "-2"
                 ids.add(iem_id)
+            used.add(iem_id)
             iems.append({
                 "id": iem_id,
                 "name": name,

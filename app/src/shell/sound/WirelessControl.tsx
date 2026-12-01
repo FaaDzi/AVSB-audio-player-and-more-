@@ -8,6 +8,7 @@ import { askBuds, findWireless, GAIA_QUESTIONS, probeBuds, readWireless, setWire
 import { isAndroid } from '../../platform'
 import { capsFor, nearestStop, noiseLabel, noiseStops, placeholderPositions, stopIndex, stopPositions, type Noise, type WirelessState, type Why } from '../../wireless/capabilities'
 import { useShell } from '../context'
+import { getSetting, setSetting, useSettings } from '../settings/store'
 import { logLine } from '../logs'
 import { Icon } from '../ui'
 import { ListeningList } from './ListeningList'
@@ -54,6 +55,16 @@ function Switch({ label, icon, on, onChange, disabled, why }: { label: string; i
 export function Spatial360Page() {
   const { go } = useShell()
   return <SpatialCrossfeedSection part="tracking" onOther={() => go({ page: 'settings', section: 'spatial' })} />
+}
+
+/** §121: the EQ in other apps (the same setting as Playback's), under 360 where the owner looks for it. */
+function OtherAppsEq() {
+  useSettings()
+  const phone = isAndroid()
+  return (
+    <Switch label={phone ? 'EQ in other apps' : 'EQ in Equalizer APO'} icon="apps" on={Boolean(getSetting('systemeq'))} onChange={(on) => setSetting('systemeq', on)}
+      why={phone ? 'Your EQ and AutoEQ in other music and video apps. 360 and crossfeed stay in AVSB.' : 'Equalizer APO plays your EQ and AutoEQ for every app.'} />
+  )
 }
 
 function Spatial360Row() {
@@ -175,7 +186,7 @@ export function WirelessControl() {
   }
 
   // §119: 360 belongs to the gear on your head: a row here opens its own screen (PC and phone)
-  const stage = <Spatial360Row />
+  const stage = <><Spatial360Row /><OtherAppsEq /></>
   // earbud controls need the phone's Bluetooth; the PC shows the 360 part only
   if (!isAndroid()) return <div className="ms-wl">{stage}</div>
   if (!pair || !caps) {

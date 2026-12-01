@@ -449,6 +449,11 @@ export class SpatialStage implements SpatialStageApi {
     return this._mode
   }
 
+  /** §121: the 360 worklet is loaded but 360 is off: Chrome still renders the whole graph on its thread (§112 A). */
+  get workletIdle() {
+    return !!this.up && this._mode !== '360' && !this.upOn
+  }
+
   /** bs2b's network between xfSplit and xf for a feed level and crossfed delay; returns its output gain. */
   private buildCrossfeed(feedDb: number, delayS: number): number {
     const ctx = this.ctx

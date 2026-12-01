@@ -83,6 +83,12 @@ public class ShellHostPlugin extends Plugin {
     @Override
     public void load() {
         instance = this;
+        // §123: a downloaded update (~80 MB) stayed in the cache after it was installed; one older than this install goes
+        try {
+            File apk = new File(new File(getContext().getCacheDir(), "update"), "AVSB-update.apk");
+            long installed = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).lastUpdateTime;
+            if (apk.exists() && apk.lastModified() < installed) apk.delete();
+        } catch (Exception ignored) {}
         if (granted()) {
             scanning = true;
             new Thread(this::scanNow).start();

@@ -2,7 +2,7 @@ import { isAdaptiveLowDataActive, noteLinkCheck } from '../engine'
 import { useEffect, useState } from 'react'
 import { Icon } from '../ui'
 import { useShell } from '../context'
-import { onMobileData, phoneLink, type PhoneLinkStatus } from '../linkClient'
+import { isOnline, onMobileData, phoneLink, type PhoneLinkStatus } from '../linkClient'
 import { host } from '../host'
 import { getSetting, setSetting, useSettings } from './store'
 
@@ -33,7 +33,7 @@ export function SongCacheRow() {
 export function DataNetworkSection() {
   const { showToast } = useShell()
   useSettings()
-  const offlineMode = Boolean(getSetting('offline_mode')) || (typeof navigator !== 'undefined' && !navigator.onLine)
+  const offlineMode = Boolean(getSetting('offline_mode')) || !isOnline()
   const autoWeak = getSetting('auto_lowdata_on_weak') !== false
 
   const [testing, setTesting] = useState(false)
@@ -131,7 +131,7 @@ export function DataNetworkSection() {
         const r: SpeedResult = { latencyMs: latency, speedMbps: speed, tier, path }
         setResult(r)
         // §115 E: a passed check brings Auto back to lossless and trusts the link for a while
-        if (noteLinkCheck(speed, latency) && wasAutoLow) showToast('Connection is good: lossless from the next song')
+        if (noteLinkCheck(speed, latency) && wasAutoLow) showToast('Connection is good: lossless again')
 
         if (tier === 'very_low') {
           if (autoWeak) {

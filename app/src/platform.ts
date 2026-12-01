@@ -33,13 +33,29 @@ export function registerAudioContext(ctx: AudioContext, source?: MusicSource): (
 
 const musicPlaying = () => [...registeredAudioContexts.values()].some((s) => [...s].some((m) => m.playing))
 
+/**
+ * §123: a music player's context renders silence through its whole chain while the song is paused (measured ~30 % of
+ * a core with the app open). Not playing at two checks in a row (5–10 s), it rests; the players' play() resumes it.
+ */
+const quietChecks = new Map<AudioContext, number>()
+const restQuiet = (now = false) => {
+  for (const [ctx, sources] of registeredAudioContexts) {
+    if (!sources.size || ctx.state !== 'running' || [...sources].some((m) => m.playing)) { quietChecks.delete(ctx); continue }
+    const n = (quietChecks.get(ctx) ?? 0) + 1
+    quietChecks.set(ctx, n)
+    if (now || n >= 2) { quietChecks.delete(ctx); void ctx.suspend().catch(() => {}) }
+  }
+}
+if (typeof window !== 'undefined' && typeof window.setInterval === 'function') window.setInterval(restQuiet, 5000)
+
 function handleAppVisibility(isActive: boolean) {
   document.body.classList.toggle('app-backgrounded', !isActive)
   for (const [ctx, sources] of registeredAudioContexts) {
     try {
       if (!isActive && ctx.state === 'running' && ![...sources].some((m) => m.playing)) {
         void ctx.suspend()
-      } else if (isActive && ctx.state === 'suspended') {
+        // §123: a music player's context stays at rest until it plays (its play() resumes it)
+      } else if (isActive && ctx.state === 'suspended' && ![...sources].length) {
         void ctx.resume()
       }
     } catch {
@@ -132,6 +148,8 @@ export interface MediaControl {
   position?: number
   /** Seconds to fade in over (play only: Bluetooth buds came back after a drop). */
   fadeIn?: number
+  /** §124: why, for the log (default: the notification, lock screen or a headset button). */
+  why?: string
 }
 /** Fired on window (CustomEvent<MediaControl>) for those presses; the gallery handles them. */
 export const MEDIA_CONTROL = 'app-media-control'
@@ -538,9 +556,13 @@ export function onMediaControls(listener: (c: MediaControl) => void): () => void
   const off = [
     MediaPlayback.addListener('control', listener),
     // another app took the sound, or the earphones came out: pause like a press would
-    MediaPlayback.addListener('focusLost', () => listener({ action: 'pause' })),
+    MediaPlayback.addListener('focusLost', () => {
+      listener({ action: 'pause', why: 'another app took the sound, or the earphones came out' })
+      // §126: rest at once, or our own silent context counts as "music playing" and the buds coming back don't resume
+      window.setTimeout(() => restQuiet(true), 300)
+    }),
   ]
-  const interrupted = () => listener({ action: 'pause' })
+  const interrupted = () => listener({ action: 'pause', why: 'Android paused the stream' })
   window.addEventListener(STREAM_INTERRUPTED, interrupted)
   off.push(Promise.resolve({ remove: async () => window.removeEventListener(STREAM_INTERRUPTED, interrupted) }))
   return () => off.forEach((p) => void p.then((h) => h.remove()))

@@ -372,6 +372,14 @@ export class GalleryPlayer {
     return this.cur?.buffer ?? null
   }
 
+  /** §124: how far into the song a stream has received (s); a decoded song has all of it. */
+  get bufferedTo() {
+    const m = this.cur?.media
+    if (!m) return Infinity
+    const b = m.el.buffered
+    return (m.base ?? 0) + (b.length ? b.end(b.length - 1) : 0)
+  }
+
   get position() {
     if (!this.cur?.source) return this.offset
     // a stream can stall while it waits for bytes: the element's own clock is the truth, not the context's
@@ -902,6 +910,13 @@ export class GalleryPlayer {
     this.applyGain(n, 0.01)
     this.armNearEnd()
     this.onAdvance?.()
+  }
+
+  /** §121: called every second by the engine, so a song that took over on the audio clock shows without a seek. */
+  tick() {
+    // §124: only once the old song has run out: in a crossfade the next one starts early, and promoting it then cut
+    // the old song off and showed the new one at 0:00 while it was still fading in
+    if (this.next?.source && this.ctx.currentTime >= this.next.startAt && this.ctx.currentTime >= this.endAt - 0.05) this.promote()
   }
 
   /** If the queued song already took over but the page hasn't heard yet (timers slowed down), catch up first. */

@@ -508,6 +508,28 @@ public class MediaPlaybackPlugin extends Plugin {
         getContext().stopService(new Intent(getContext(), MediaPlaybackService.class));
     }
 
+    /**
+     * §121: a hidden, silent page is stopped by Chromium after about a minute (§94 A). Paused by another app (IG, YT),
+     * the notification's Play then reached a page that wasn't running, and song ends weren't heard with the screen
+     * off. While the playback service is up (playing, or paused within PAUSED_KEEP_MS) the page stays running,
+     * BulkWork's way; it gets its real visibility back when the service goes.
+     */
+    void keepPageAwake(boolean on) {
+        main.post(() -> {
+            if (getBridge() == null) return;
+            android.webkit.WebView w = getBridge().getWebView();
+            if (w == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) w.setRendererPriorityPolicy(android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT, !on);
+            w.dispatchWindowVisibilityChanged(on ? android.view.View.VISIBLE : w.getWindowVisibility());
+        });
+    }
+
+    @Override
+    protected void handleOnStop() {
+        // the activity went to the background: the WebView was just told it's hidden; undo that while a song is set
+        if (MediaPlaybackService.running) main.postDelayed(() -> { if (MediaPlaybackService.running) keepPageAwake(true); }, 300);
+    }
+
     @Override
     protected void handleOnDestroy() {
         // Finishing or not (a renderer-crash recreate() lands here too), the audio lived in this WebView and is gone:

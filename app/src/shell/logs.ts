@@ -5,6 +5,7 @@ export type LogLine = [time: string, level: LogLevel, tag: string, message: stri
 
 const LIMIT = 500
 const CRASH_KEY = 'shell.lastCrash'
+const SAVED_KEY = 'shell.savedLogs'
 let lines: LogLine[] = []
 const listeners = new Set<() => void>()
 
@@ -35,6 +36,16 @@ let started = false
 export function startLogs() {
   if (started) return
   started = true
+  // §121: Android kills the app in the background (LockScreenClean, CPU limits) and the log went with it: the last
+  // session's lines are kept in storage and come back above this one's
+  try {
+    const before = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]') as LogLine[]
+    if (Array.isArray(before) && before.length) lines = [...before.slice(-(LIMIT - 1)), [clock(), 'INFO', 'App', '──── Before the app restarted ────']]
+  } catch { /* nothing saved */ }
+  const save = () => { try { localStorage.setItem(SAVED_KEY, JSON.stringify(lines)) } catch { /* storage full */ } }
+  window.setInterval(save, 30_000)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save() })
+  window.addEventListener('pagehide', save)
   logLine('INFO', 'App', 'Started')
   const recovered = new URLSearchParams(window.location.search).get('recovered')
   if (recovered) {

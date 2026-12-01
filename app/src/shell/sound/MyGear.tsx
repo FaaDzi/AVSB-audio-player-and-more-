@@ -82,13 +82,12 @@ export function MyGear() {
           <p className="ms-tz-note">Nothing set yet. Add the IEM, TWS or headphone you use, so simulations and targets start from its real sound.</p>
         )}
         {/* §119: on the PC the device follows Windows' output, remembered per output (sound/outputGear.ts) */}
-        {!isAndroid() && (
-          <label className="ms-set-row toggle clickable">
-            <Icon name="switch_access_shortcut" />
-            <span className="grow ms-set-text"><span>Follow the output</span><small>When Windows switches output, the device you last used on it comes back</small></span>
-            <input type="checkbox" role="switch" className="ms-switch" checked={getSetting('followoutput') !== false} onChange={(e) => setSetting('followoutput', e.target.checked)} />
-          </label>
-        )}
+        {/* §124: on the phone it follows Bluetooth earbuds and headphones */}
+        <label className="ms-set-row toggle clickable">
+          <Icon name="switch_access_shortcut" />
+          <span className="grow ms-set-text"><span>Follow the output</span><small>{isAndroid() ? 'When your Bluetooth earbuds or headphones connect, they become the device' : 'When Windows switches output, the device you last used on it comes back'}</small></span>
+          <input type="checkbox" role="switch" className="ms-switch" checked={getSetting('followoutput') !== false} onChange={(e) => setSetting('followoutput', e.target.checked)} />
+        </label>
       </section>
 
       <section className="ms-set-section">
