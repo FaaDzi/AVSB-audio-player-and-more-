@@ -67,6 +67,8 @@ export function parseRequest(bytes) {
         from: req.from ?? 0,
         ...(req.lowData ? { lowData: true } : {}),
         ...(req.raw ? { raw: true } : {}),
+        // §126: a Low Data start partway (s); dropped here, so over the relay a jump played the song from 0
+        ...(typeof req.startSec === 'number' && req.startSec > 0 && req.startSec < 86400 ? { startSec: req.startSec } : {}),
       }
     case 'playlists':
       return { op: 'playlists', since: Number.isInteger(req.since) && req.since >= 0 ? req.since : -1 }

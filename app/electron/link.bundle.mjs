@@ -4733,7 +4733,9 @@ function parseRequest(bytes) {
         id: req.id,
         from: req.from ?? 0,
         ...req.lowData ? { lowData: true } : {},
-        ...req.raw ? { raw: true } : {}
+        ...req.raw ? { raw: true } : {},
+        // §126: a Low Data start partway (s); dropped here, so over the relay a jump played the song from 0
+        ...typeof req.startSec === "number" && req.startSec > 0 && req.startSec < 86400 ? { startSec: req.startSec } : {}
       };
     case "playlists":
       return { op: "playlists", since: Number.isInteger(req.since) && req.since >= 0 ? req.since : -1 };
@@ -5790,7 +5792,7 @@ function createLink(opts) {
       if (req.lowData) {
         const startSec = startAt(req.startSec);
         const cached = startSec > 0 ? null : lowDataRamCache.get(t.id);
-        log(`low data ${t.id}: asked (from ${req.from ?? 0}, ${cached ? "cached" : "encode"})`);
+        log(`low data ${t.id}: asked (from ${req.from ?? 0}, ${cached ? "cached" : "encode"}${startSec ? ` at ${startSec} s` : ""})`);
         if (cached) {
           lowDataRamCache.delete(t.id);
           lowDataRamCache.set(t.id, cached);

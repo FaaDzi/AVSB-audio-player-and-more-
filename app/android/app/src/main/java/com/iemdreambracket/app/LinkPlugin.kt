@@ -998,7 +998,7 @@ class LinkPlugin : Plugin() {
         // §84 A: a seek asks for "bytes=N-"; the PC resumes the file there (low data is transcoded live, so it restarts)
         val from = if (lowData) 0L else Regex("^bytes=(\\d+)-").find(rangeHeader ?: "")?.groupValues?.get(1)?.toLongOrNull() ?: 0L
         val askedAt = SystemClock.elapsedRealtime()
-        Log.i(TAG, "songStream $id: asked (low=$lowData range=$rangeHeader open=${openStreams.get()} detached=${detached.get()})")
+        Log.i(TAG, "songStream $id: asked (low=$lowData from=${startSec}s range=$rangeHeader open=${openStreams.get()} detached=${detached.get()})")
         // measured 2026-11-25 on a relay (~300 kbit/s): the last song's data queued ahead of this one's answer for
         // 11-14 s. On a slow link other songs stop first; the same song's other requests (ranges) are left alone.
         if (stopOthers && (onMobileData() || buildStatusJson().optString("transport") == "iroh-relayed")) {

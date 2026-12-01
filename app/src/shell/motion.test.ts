@@ -99,5 +99,7 @@ describe('seek glide and party bounce', () => {
     expect(runAt(a, perMs, WAVE.correctMs)).toBeCloseTo(0.5 + WAVE.correctMs * perMs + 0.001, 6)
     // never past the end
     expect(runAt({ base: 0.999, err: 0, t0: 0 }, perMs, 10_000)).toBe(1)
+    // no new position (loading, a stall): it stops after WAVE.aheadMs instead of running on
+    expect(runAt({ base: 0.5, err: 0, t0: 0 }, perMs, 60_000)).toBeCloseTo(0.5 + WAVE.aheadMs * perMs)
   })
 })

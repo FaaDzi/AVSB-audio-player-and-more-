@@ -38,6 +38,8 @@ export const WAVE = {
   glideMs: 550,
   /** With the song's length known, they run at the song's own speed; a report that differs is eased in over this. */
   correctMs: 400,
+  /** §126: no new position for this long (loading, a stalled stream): the bar stops instead of running on alone. */
+  aheadMs: 1500,
 }
 
 /** Where the played part is drawn `now`: gliding from `from` to `to` since `t0`, so it doesn't step twice a second. */
@@ -50,7 +52,7 @@ export function glideAt(g: { from: number; to: number; t0: number }, now: number
  * with the last report's difference (`err`) eased in, so the handle never steps or changes speed with each report.
  */
 export function runAt(a: { base: number; err: number; t0: number }, perMs: number, now: number): number {
-  const dt = Math.max(0, now - a.t0)
+  const dt = Math.min(WAVE.aheadMs, Math.max(0, now - a.t0))
   return Math.min(1, Math.max(0, a.base + dt * perMs + a.err * Math.min(1, dt / WAVE.correctMs)))
 }
 

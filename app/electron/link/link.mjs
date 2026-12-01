@@ -1058,7 +1058,7 @@ export function createLink(opts) {
       if (req.lowData) {
         const startSec = startAt(req.startSec)
         const cached = startSec > 0 ? null : lowDataRamCache.get(t.id)
-        log(`low data ${t.id}: asked (from ${req.from ?? 0}, ${cached ? 'cached' : 'encode'})`)
+        log(`low data ${t.id}: asked (from ${req.from ?? 0}, ${cached ? 'cached' : 'encode'}${startSec ? ` at ${startSec} s` : ''})`)
         if (cached) {
           lowDataRamCache.delete(t.id)
           lowDataRamCache.set(t.id, cached)

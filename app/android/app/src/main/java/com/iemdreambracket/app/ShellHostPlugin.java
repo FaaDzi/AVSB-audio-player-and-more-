@@ -658,7 +658,11 @@ public class ShellHostPlugin extends Plugin {
                 return cover(url.getQueryParameter("id"));
             case "/shell-host/audio": {
                 String rangeHeader = req.getRequestHeaders() != null ? req.getRequestHeaders().get("Range") : null;
-                return audio(url.getQueryParameter("path"), "1".equals(url.getQueryParameter("lowdata")), rangeHeader);
+                // §126: a Low Data start partway (t, seconds); this route dropped it and the PC encoded from 0
+                double startSec = 0;
+                try { startSec = Double.parseDouble(url.getQueryParameter("t")); } catch (Exception ignored) { }
+                if (!(startSec > 0 && startSec < 86400)) startSec = 0;
+                return audio(url.getQueryParameter("path"), "1".equals(url.getQueryParameter("lowdata")), rangeHeader, startSec);
             }
             case "/shell-host/accent":
                 return text(200, "application/json", accentJson());
@@ -700,10 +704,14 @@ public class ShellHostPlugin extends Plugin {
     }
 
     private WebResourceResponse audio(String wanted, boolean lowData, String rangeHeader) {
+        return audio(wanted, lowData, rangeHeader, 0);
+    }
+
+    private WebResourceResponse audio(String wanted, boolean lowData, String rangeHeader, double startSec) {
         // §73.C1: a song on the paired PC streams via direct LAN HTTP or iroh QUIC (bounded RAM LRU, 0 MB flash storage used)
         if (wanted != null && wanted.startsWith("pc:")) {
             LinkPlugin link = LinkPlugin.Companion.getInstance();
-            LinkPlugin.SongStreamResult result = link == null ? null : link.openSongStream(wanted.substring(3), lowData, rangeHeader);
+            LinkPlugin.SongStreamResult result = link == null ? null : link.openSongStream(wanted.substring(3), lowData, rangeHeader, startSec);
             if (result == null) return text(404, "text/plain", "not found");
             Map<String, String> headers = new HashMap<>();
             // §88 B: the WebView's audio element reads a song in ranges and joins them; a "no-store" answer can't be joined,

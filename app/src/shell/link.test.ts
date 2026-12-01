@@ -100,6 +100,8 @@ describe('requests', () => {
   it('accepts the known ones', () => {
     expect(parseRequest(req({ op: 'song', id: 'abc123', from: 10 }))).toEqual({ op: 'song', id: 'abc123', from: 10 })
     expect(parseRequest(req({ op: 'song', id: 'abc123', lowData: true, raw: true }))).toEqual({ op: 'song', id: 'abc123', from: 0, lowData: true, raw: true })
+    expect(parseRequest(req({ op: 'song', id: 'abc123', lowData: true, startSec: 146.5 }))).toEqual({ op: 'song', id: 'abc123', from: 0, lowData: true, startSec: 146.5 })
+    expect(parseRequest(req({ op: 'song', id: 'abc123', lowData: true, startSec: -3 }))).toEqual({ op: 'song', id: 'abc123', from: 0, lowData: true })
     expect(parseRequest(req({ op: 'library' }))).toEqual({ op: 'library', since: -1 })
     expect(parseRequest(req({ op: 'ping' }))).toEqual({ op: 'ping' })
     expect(parseRequest(req({ op: 'bench', bytes: 2048 }))).toEqual({ op: 'bench', bytes: 64 * 1024 })

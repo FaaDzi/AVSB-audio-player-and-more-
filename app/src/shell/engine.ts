@@ -69,7 +69,7 @@ let recheckPasses = 0
 /** A link check good enough for lossless: the PC's FLAC needs ~1–1.5 Mbps, hi-res ~3–5; this leaves room. */
 export const linkCheckPasses = (mbps: number, latencyMs: number) => mbps >= 8 && latencyMs < 150
 
-function autoLowDataOn(why: string, forgivable = false) {
+function autoLowDataOn(why: string, forgivable = false, restream = true) {
   if (forgivable && performance.now() < trustUntil) {
     logLine('INFO', 'Network', `${why.split(':')[0].split('.')[0]}, but the link passed its check lately: staying lossless`)
     return false
@@ -80,7 +80,7 @@ function autoLowDataOn(why: string, forgivable = false) {
   recheckStep = 0
   recheckPasses = 0
   scheduleRecheck()
-  restreamAtQuality('Low Data (auto) on')
+  if (restream) restreamAtQuality('Low Data (auto) on')
   return true
 }
 
@@ -140,9 +140,9 @@ const bufferKey = (id: string, low = wantsLowData()) => `${id}:${low ? 'low' : '
 /** Low data is for songs streamed from the PC; a file on this device always plays as it is. */
 const lowDataFor = (t: Track) => isPcTrack(t) && wantsLowData()
 
-export const audioUrl = (t: Track, isLowData = lowDataFor(t)) => {
+export const audioUrl = (t: Track, isLowData = lowDataFor(t), from = 0) => {
   const base = `/shell-host/audio?path=${encodeURIComponent(t.path)}`
-  return isLowData ? `${base}&lowdata=1` : base
+  return isLowData ? `${base}&lowdata=1${from > 0 ? `&t=${from}` : ''}` : base
 }
 /** §105 D: a tournament round takes the 128 kbps copy of a PC song on mobile data too (A and B hear the same file). */
 export const roundLowData = (t: Track) => isPcTrack(t) && (wantsLowData() || onMobileData())
@@ -345,10 +345,13 @@ function streamSong(t: Track, from = 0): StreamSong {
   el.crossOrigin = 'anonymous'
   const low = lowDataFor(t)
   // §112 B: Low Data can't seek (it's encoded live), so a start partway asks the PC to encode from that second
-  const base = low && pcAudioBase && from > 0 ? Math.floor(from) : 0
-  streamBase = base
-  streamLive = low
-  el.src = pcAudioBase ? `${pcAudioBase}/${low ? 'low' : 'raw'}/${t.path.slice(3)}${base ? `?t=${base}` : ''}` : audioUrl(t)
+  // §126: both routes carry the start (the fallback dropped it: the PC encoded from 0 while the bar showed the jump)
+  const base = low && from > 0 ? Math.floor(from) : 0
+  if (!pcAudioBase) {
+    logLine('WARN', 'Player', `The phone's song server wasn't ready: "${t.title}" goes through the WebView`)
+    refreshAudioBase()
+  }
+  el.src = pcAudioBase ? `${pcAudioBase}/${low ? 'low' : 'raw'}/${t.path.slice(3)}${base ? `?t=${base}` : ''}` : audioUrl(t, low, base)
   // §90 E: a stream that ends well before the song's length was cut short (the PC's encoder stopped): its cached copy
   // goes, so the next play fetches it whole
   el.addEventListener('ended', () => {
@@ -388,6 +391,9 @@ async function resumeCut(at: number) {
 let streamBase = 0
 /** §121: the playing stream is Low Data (encoded live, so it can't seek). */
 let streamLive = false
+/** §126: the lined-up next song's stream is Low Data; it becomes streamLive when that song takes over (lining it up
+ * used to overwrite the playing song's base and kind, so jumps back before a partway start did nothing). */
+let queuedLive = false
 /**
  * §126: the playing PC stream changes quality from where it is (stutter on mobile data, lossless back on Wi-Fi) instead
  * of at the next song. Not while a song is loading or the next one is already lined up.
@@ -403,7 +409,8 @@ function restreamAtQuality(why: string) {
 let pausedAt = 0
 /** The phone's own HTTP server for PC songs; the WebView's request hook couldn't serve an audio element's ranges. */
 let pcAudioBase = ''
-void phoneLink?.audioBase?.().then((r) => { pcAudioBase = r.base }).catch(() => {})
+const refreshAudioBase = () => void phoneLink?.audioBase?.().then((r) => { pcAudioBase = r.base }).catch(() => {})
+refreshAudioBase()
 
 /** A typical modern master, for a streamed song whose level was never measured (its samples never reach the page). */
 // shortcut: unmeasured PC songs play as if at -9 LUFS; measure them on the PC and send the level with the library if levels jump
@@ -504,6 +511,8 @@ function getPlayer(): GalleryPlayer {
     const t = queued
     queued = null
     loaded = t
+    streamBase = 0
+    streamLive = queuedLive
     if (t) void setStreamFocus(isPcTrack(t))
     if (t) events.onAdvance?.(t)
   }
@@ -519,6 +528,7 @@ function getPlayer(): GalleryPlayer {
       if (!player?.playing) return
       const song = streamSong(next)
       queued = next
+      queuedLive = lowDataFor(next)
       player.queueNext(song, streamLevel(next), mixing ? mixSeconds(player.duration, next.sec, chosenMix()) : 0, mixEffectFrom(getSetting))
       return
     }
@@ -528,6 +538,7 @@ function getPlayer(): GalleryPlayer {
         // skipped since this began: it would play the wrong song after the current one
         if (mine !== token || epoch !== gaplessEpoch || !player?.playing) return
         queued = next
+        queuedLive = false
         player.queueNext(buffer, level, mixing ? mixSeconds(player.duration, buffer.duration, chosenMix()) : 0, mixEffectFrom(getSetting))
       })
       .catch((e: unknown) => { if (mine === token) logLine('WARN', 'Player', `Couldn't prepare the next song: ${String(e)}`) })
@@ -715,6 +726,8 @@ export async function playTrack(t: Track, autostart = true, startAt = 0, exact =
   }
   t = resolved
   const mine = ++token
+  window.clearTimeout(liveRestart)
+  liveTarget = null
   if (direct) {
     direct = false
     setDirectView({ info: null })
@@ -780,7 +793,10 @@ export async function playTrack(t: Track, autostart = true, startAt = 0, exact =
   await setStreamFocus(isPcTrack(t))
   if (mine !== token) return
   if (isPcTrack(t)) {
-    const song = streamSong(t, startAt)
+    // §126: a jump made while it was getting ready is where it starts (it used to start at the first one and clamp)
+    const song = streamSong(t, pendingSeek ?? startAt)
+    streamBase = song.base ?? 0
+    streamLive = lowDataFor(t)
     if (!song.base) watchThroughput(t, song.el, lowDataFor(t))
     p.setBuffer(song, streamLevel(t))
     loaded = t
@@ -802,7 +818,7 @@ export async function playTrack(t: Track, autostart = true, startAt = 0, exact =
         window.setTimeout(() => resolve(song.el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA || 'low'), SLOW_START_MS)
     })
     if (mine !== token) return
-    if (ready === 'low' && autoLowDataOn(`"${t.title}" had no sound after ${took()}: Low Data (auto) is on until the connection is better`, true)) {
+    if (ready === 'low' && autoLowDataOn(`"${t.title}" had no sound after ${took()}: Low Data (auto) is on until the connection is better`, true, false)) {
       switching = false
       p.switching = false
       void playTrack(t, wantPlaying, livePosition())
@@ -1087,21 +1103,43 @@ export function seekTo(seconds: number) {
   } else if (switching) pendingSeek = seconds
   else if (partialPlaying && player && seconds >= player.duration - 1) seekAfterSwap = seconds
   // a Low Data stream that starts partway has nothing before its start: it comes again from there
-  else if (streamBase > 0 && seconds < streamBase && loaded) void playTrack(loaded, wantPlaying, seconds, true)
+  else if (streamBase > 0 && seconds < streamBase && loaded) restartLiveAt(seconds)
   // §124 (§116 4): Low Data is encoded live and can't jump ahead of what has arrived; far past it, the PC starts
   // encoding at that second instead (a short jump just waits for the bytes)
-  else if (streamLive && loaded && isPcTrack(loaded) && player && seconds > player.bufferedTo + LOW_DATA_JUMP_WAIT_S) {
-    logLine('INFO', 'Player', `Low Data has up to ${clock(player.bufferedTo)}: starting it again from ${clock(seconds)}`)
-    void playTrack(loaded, wantPlaying, seconds, true)
-  } else {
+  else if (streamLive && loaded && isPcTrack(loaded) && player && seconds > player.bufferedTo + LOW_DATA_JUMP_WAIT_S) restartLiveAt(seconds)
+  else {
+    window.clearTimeout(liveRestart)
+    liveTarget = null
     seekAfterSwap = null
     player?.seek(seconds)
   }
 }
 
+/**
+ * §126: each restart of a Low Data stream is a new encode on the PC (0.3 s on Wi-Fi, up to ~9 s over the relay), and a
+ * drag sends dozens of jumps: the first one restarted it and the rest only moved the bar, so the sound came from where
+ * the drag began. Now only where the jumps stop counts.
+ */
+let liveRestart = 0
+/** Where a waiting restart goes; the bar shows it meanwhile. */
+let liveTarget: number | null = null
+function restartLiveAt(seconds: number) {
+  window.clearTimeout(liveRestart)
+  liveTarget = seconds
+  showPosition(seconds)
+  const mine = token
+  liveRestart = window.setTimeout(() => {
+    liveTarget = null
+    // a skip since then: that song is playing now, not this one
+    if (mine !== token || !loaded) return
+    logLine('INFO', 'Player', `Low Data has up to ${clock(player?.bufferedTo ?? 0)}: starting it again from ${clock(seconds)}`)
+    void playTrack(loaded, wantPlaying, seconds, true)
+  }, 250)
+}
+
 /** Sleep timer: fades the music out over `seconds` and pauses; true once quiet. Direct to DAC can't fade: it just stops. */
 export const fadeOutForSleep = (seconds: number): Promise<boolean> => (direct || !player ? Promise.resolve(true) : player.fadeOutAndPause(seconds))
-export const livePosition = () => (switching ? pendingSeek ?? 0 : direct ? directPosition() : seekAfterSwap ?? player?.position ?? 0)
+export const livePosition = () => liveTarget ?? (switching ? pendingSeek ?? 0 : direct ? directPosition() : seekAfterSwap ?? player?.position ?? 0)
 
 // The position the screen shows. It used to live in the Shell context and re-render the whole app every 500 ms while
 // music played; now only components that draw a time or a seek bar subscribe (useLivePosition). One timer, running
