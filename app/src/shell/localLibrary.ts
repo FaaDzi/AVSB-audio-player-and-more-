@@ -2,7 +2,7 @@
 // server) does the reading; see electron/library-scan.mjs.
 import { useSyncExternalStore } from 'react'
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { feedRegisteredNamingSink, type Track } from './library'
+import { feedRegisteredNamingSink, forgetDeleted, type Track } from './library'
 import { logLine } from './logs'
 import { getSetting } from './settings/store'
 
@@ -86,6 +86,7 @@ export async function refresh(): Promise<Track[]> {
   const state = await fetchState()
   set({ loaded: true, folders: state.folders, hidden: state.hidden ?? [], scanning: state.scanning })
   feedRegisteredNamingSink(state.tracks)
+  if (!state.scanning) forgetDeleted(state.tracks)
   if (state.version !== lastVersion) {
     lastVersion = state.version
     trackListeners.forEach((l) => l(state.tracks))
@@ -101,6 +102,7 @@ export async function refresh(): Promise<Track[]> {
             trackListeners.forEach((l) => l(s.tracks))
           }
           if (!s.scanning) {
+            forgetDeleted(s.tracks)
             window.clearInterval(polling)
             polling = 0
             logLine('INFO', 'Library', `Scan finished: ${s.tracks.length} songs in ${s.folders.length} folder(s)`)

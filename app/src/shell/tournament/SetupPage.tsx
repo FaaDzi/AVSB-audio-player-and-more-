@@ -90,7 +90,7 @@ export function SetupPage({ db, prefs: answers, onCancel, onStart }: { db: Datab
 
   const start = () => {
     const prefs: Preferences = { ...saved, compare: kind, size: size as Preferences['size'], quickMode: quick, hideUntilResults: hideNames, currentId: device, hpType: kind === 'headphones' ? backs : undefined, blind: true, autoPick: autoPicked, mystery: autoPicked }
-    localStorage.setItem(SONGS_KEY, songs)
+    try { localStorage.setItem(SONGS_KEY, songs) } catch { /* full: not remembered */ }
     // one device everywhere: what the tournament simulates on becomes your active gear (My gear)
     if (device !== getGear().active) setActive(device)
     // your own gear keeps seed 1, as in the old app; the rest are seeded at random

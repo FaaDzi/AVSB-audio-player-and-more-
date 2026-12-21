@@ -827,7 +827,7 @@ export function Equalizer() {
                       })
                     }
                     onFinalize={() => {
-                      showToast('Taste curve finalized & applied as active EQ profile!')
+                      showToast('Taste curve is now your EQ')
                       onEqTweaked({ preset: 'Finalized Taste' })
                     }}
                   />

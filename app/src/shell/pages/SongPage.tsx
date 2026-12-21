@@ -5,7 +5,7 @@ import { getSetting } from '../settings/store'
 import { savedOnlineLyrics, searchOnline } from '../onlineLyrics'
 import { Barcode, barcodeModules } from './Barcode'
 import { useShell } from '../context'
-import { coverUrl, duration, folderPath, genreBadge, qualityLabel, trashTrackOnHost, useLibrary, type Track } from '../library'
+import { coverUrl, duration, folderPath, genreBadge, isPcTrack, qualityLabel, trashTrackOnHost, useLibrary, type Track } from '../library'
 import { useTrackMenu } from './TrackMenu'
 import * as meta from '../metadata'
 import {
@@ -839,7 +839,12 @@ export function SongPage({ id, back }: { id: string; back: () => void }) {
   const handleDeleteFromDevice = async () => {
     setDeleting(true)
     try {
-      if (!(await trashTrackOnHost(track)).ok) { setConfirmDelete(false); return }
+      const res = await trashTrackOnHost(track)
+      if (!res.ok) {
+        setConfirmDelete(false)
+        if (res.error) showToast(`Couldn't delete "${track.title}": ${res.error}`)
+        return
+      }
       replaceData({
         ...data,
         tracks: data.tracks.filter((t) => t.id !== track.id),
@@ -942,7 +947,7 @@ export function SongPage({ id, back }: { id: string; back: () => void }) {
               </dl>
               <div className="ms-meta-possible-actions">
                 <button type="button" className="ms-btn text" onClick={() => setPossible(null)}>Dismiss</button>
-                <button type="button" className="ms-btn tonal" onClick={() => { void saveDetails(id, possible).then(() => { setPossible(null); showToast('Details kept') }) }}>Keep these</button>
+                <button type="button" className="ms-btn tonal" onClick={() => { void saveDetails(id, possible).then(() => { setPossible(null); showToast('Details kept') }).catch(() => showToast("The details couldn't be saved")) }}>Keep these</button>
               </div>
             </div>
           )}
@@ -1107,7 +1112,8 @@ export function SongPage({ id, back }: { id: string; back: () => void }) {
         </div>
         <div className="ms-song-actions">
           <button type="button" className="ms-btn primary ms-play-btn" onClick={() => play(track)}><Icon name="play_arrow" fill size={20} /> Play</button>
-          <button type="button" className="ms-btn outline-danger" onClick={() => setConfirmDelete(true)}><Icon name="delete" size={20} /> Delete from device…</button>
+          {/* the PC's file can't be deleted from the phone */}
+          {!isPcTrack(track) && <button type="button" className="ms-btn outline-danger" onClick={() => setConfirmDelete(true)}><Icon name="delete" size={20} /> Delete from device…</button>}
         </div>
       </div>
 

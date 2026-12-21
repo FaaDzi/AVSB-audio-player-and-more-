@@ -1,9 +1,10 @@
 // The phone link's PC end (plan §70 D1): pairing rules, request checks, and a real iroh connection on this machine
 // (relay off, loopback only) standing in for a phone.
+import fs from 'node:fs'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import iroh from '@number0/iroh'
 import { createPairing, EXPIRE_MS, MAX_PHONES, MAX_WRONG, PAIR_WINDOW_MS } from '../../electron/link/pairing.mjs'
 import { ALPN, BadRequest, parseRequest, splitHeader } from '../../electron/link/protocol.mjs'
@@ -308,6 +309,13 @@ describe('link over iroh (loopback, no relay)', { timeout: 30_000 }, () => {
     expect(await askWithBody(c1, { op: 'upload', name: 'Cut.flac', bytes: 1000 }, Buffer.alloc(10))).toEqual({ ok: false, error: 'cut off' })
     expect(existsSync(join(inbox, 'Cut.flac')) || existsSync(join(inbox, 'Cut.flac.part'))).toBe(false)
     expect((await askWithBody(c1, { op: 'upload', name: 'run.exe', bytes: 10 }, Buffer.alloc(10))).ok).toBe(false)
+    // two of the same name at once each get their own file; one that can't be written is refused, and the link lives on
+    const both = await Promise.all([1, 2].map((n) => askWithBody(c1, { op: 'upload', name: 'Twice.flac', bytes: 90_000 }, Buffer.alloc(90_000, n))))
+    expect(both.map((r) => r.name).sort()).toEqual(['Twice (2).flac', 'Twice.flac'])
+    const openFile = fs.createWriteStream
+    const gone = vi.spyOn(fs, 'createWriteStream').mockImplementationOnce(() => openFile(join(music, 'gone', 'x.part')))
+    expect(await askWithBody(c1, { op: 'upload', name: 'Full disk.flac', bytes: 10 }, Buffer.alloc(10))).toEqual({ ok: false, error: "the PC couldn't save it" })
+    gone.mockRestore()
 
     // Remove closes it at once, and it can't come back without pairing again
     pc.remove(pc.status().phones[0].id)

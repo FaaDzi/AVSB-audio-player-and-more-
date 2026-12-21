@@ -119,6 +119,7 @@ export function downloadSongs(tracks: Track[]) {
   if (!add.length) return say(wanted.length ? 'Already downloading' : 'Already on this phone')
   const ids = new Set(add.map((t) => t.id))
   queue = [...queue.filter((j) => !ids.has(j.track.id)), ...add.map((track) => ({ track, auto: false }))]
+  stopped = false // Stop, then a new song while the last one is still finishing
   const mb = Math.round(add.reduce((n, t) => n + (t.size || 0), 0) / 1048576)
   say(`Downloading ${add.length === 1 ? `"${add[0].title}"` : `${add.length} songs`} (${mb} MB)`)
   if (add.length > 1) void allowBulkNotifications()
@@ -133,6 +134,7 @@ function resume() {
   const add = readWaiting().flatMap((id) => { const t = byId.get(id); return t && !inLine.has(id) ? [t] : [] })
   if (!add.length) return
   queue.push(...add.map((track) => ({ track, auto: true })))
+  stopped = false
   void work()
 }
 

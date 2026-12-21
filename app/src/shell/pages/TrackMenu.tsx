@@ -61,7 +61,12 @@ export function useTrackMenu(playlistId?: string) {
     setBusyDelete(true)
     try {
       const res = await trashTrackOnHost(t)
-      if (!res.ok) { setDeleting(null); return }
+      setDeleting(null)
+      if (!res.ok) {
+        if (res.error) showToast(`Couldn't delete "${t.title}": ${res.error}`)
+        return
+      }
+      if (res.where === 'cache') return showToast(`Removed "${t.title}" from this phone's cache`)
       // Remove from active library state, queue, and playlists while keeping stats.ts intact (§72.B3)
       replaceData({
         ...data,
@@ -74,10 +79,7 @@ export function useTrackMenu(playlistId?: string) {
       if (queue.some((x) => x.id === t.id)) {
         setQueue(queue.filter((x) => x.id !== t.id))
       }
-      setDeleting(null)
-      if (isPcTrack(t) || res.where === 'cache') {
-        showToast(`Removed "${t.title}" from this phone's cache`)
-      } else if (android || res.where === 'trash') {
+      if (res.where === 'trash') {
         showToast(`Moved "${t.title}" to the phone's trash`)
       } else {
         showToast(`Moved "${t.title}" to the Recycle Bin`)
@@ -185,7 +187,7 @@ export function useTrackMenu(playlistId?: string) {
           </p>
           <p style={{ opacity: 0.8, fontSize: 13 }}>
             {isPcTrack(deleting)
-              ? "Remove from this phone's cache. The original file on your PC is untouched, and your listening stats are kept."
+              ? "Remove from this phone's cache. The song stays in your library, and the file on your PC isn't touched."
               : android
                 ? "Moved to the phone's trash (recoverable for 30 days). Your listening stats are kept."
                 : 'Moved to the Recycle Bin. You can restore it from there anytime, and your listening stats are kept.'}

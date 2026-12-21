@@ -46,7 +46,7 @@ export function DataNetworkSection() {
       setAirplaneActive(true)
       if (!getSetting('offline_mode')) {
         setSetting('offline_mode', true)
-        showToast('Airplane mode / network offline detected. Offline Mode turned ON.')
+        showToast('No network, so Offline Mode is on')
       }
     }
     const handleOnline = () => {
@@ -74,7 +74,7 @@ export function DataNetworkSection() {
 
   const runConnectionTest = async () => {
     if (offlineMode || airplaneActive) {
-      showToast("You're in offline mode, please turn on connection")
+      showToast('Offline Mode is on. Turn it off to test the connection')
       return
     }
 
@@ -96,7 +96,7 @@ export function DataNetworkSection() {
         if (res.airplaneMode) {
           setAirplaneActive(true)
           setSetting('offline_mode', true)
-          showToast("You're in offline mode, please turn on connection")
+          showToast('Offline Mode is on. Turn it off to test the connection')
           setTesting(false)
           return
         }
@@ -136,12 +136,12 @@ export function DataNetworkSection() {
         if (tier === 'very_low') {
           if (autoWeak) {
             setSetting('stream_quality', 'Low Data (~128 kbps)')
-            showToast(`Measured throughput low (${speed} Mbps). Switched to Low Data Mode for smooth playback.`)
+            showToast(`Slow connection (${speed} Mbps), so Low Data is on`)
           } else {
-            showToast(`Measured throughput low (${speed} Mbps). Consider enabling Low Data Mode.`)
+            showToast(`Slow connection (${speed} Mbps). Low Data would play more smoothly`)
           }
         } else {
-          showToast(`Connection test: ${tier.toUpperCase()} (${speed} Mbps · ${latency} ms via ${path})`)
+          showToast(`${speed} Mbps, ${latency} ms (${path})`)
         }
       } else {
         // Desktop / Browser environment test: measure actual IPC / local host responsiveness rather than fabricating Mbps
@@ -158,7 +158,7 @@ export function DataNetworkSection() {
           path: status?.lanPort ? `LAN Port ${status.lanPort}` : status?.online ? 'Streaming Host Online' : 'Local Host',
         }
         setResult(r)
-        showToast(`Local host check: ${latency} ms (${r.path})`)
+        showToast(`This PC answers in ${latency} ms`)
       }
     } catch (e) {
       showToast(`Connection test failed: ${String((e as Error)?.message ?? e)}`)

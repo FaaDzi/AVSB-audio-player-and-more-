@@ -270,44 +270,26 @@ export const useHiddenFolders = (): string[] =>
 
 // ---- Deleted tracks (§72.B)
 
-const DELETED_TRACKS_KEY = 'shell.deletedTracks.v1'
-let deletedIdsState: Set<string> | null = null
+/**
+ * Songs deleted since the app opened, kept off the lists until the host's own list no longer has them. Not saved: a
+ * saved list kept a song hidden after it was put back from the Recycle Bin, or when the delete had failed.
+ */
+const deletedIds = new Set<string>()
 let deletedVersion = 0
 const deletedListeners = new Set<() => void>()
 
-function loadDeletedIds(): Set<string> {
-  try {
-    const raw = localStorage.getItem(DELETED_TRACKS_KEY)
-    const parsed = raw ? (JSON.parse(raw) as unknown) : []
-    return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [])
-  } catch {
-    return new Set()
-  }
-}
-
-export function getDeletedTrackIds(): Set<string> {
-  return (deletedIdsState ??= loadDeletedIds())
-}
-
-export function isTrackDeleted(id: string): boolean {
-  return getDeletedTrackIds().has(id)
-}
-
 export function markTrackDeleted(id: string): void {
-  const set = getDeletedTrackIds()
-  if (set.has(id)) return
-  set.add(id)
+  if (deletedIds.has(id)) return
+  deletedIds.add(id)
   deletedVersion++
-  try { localStorage.setItem(DELETED_TRACKS_KEY, JSON.stringify([...set])) } catch { /* ignore */ }
   deletedListeners.forEach((l) => l())
 }
 
-export function unmarkTrackDeleted(id: string): void {
-  const set = getDeletedTrackIds()
-  if (!set.delete(id)) return
-  deletedVersion++
-  try { localStorage.setItem(DELETED_TRACKS_KEY, JSON.stringify([...set])) } catch { /* ignore */ }
-  deletedListeners.forEach((l) => l())
+/** A finished scan's list: what's gone from it needs no hiding any more, so it shows again if it's put back. */
+export function forgetDeleted(hostTracks: Track[]): void {
+  if (!deletedIds.size) return
+  const there = new Set(hostTracks.map((t) => t.id))
+  for (const id of deletedIds) if (!there.has(id)) deletedIds.delete(id)
 }
 
 export const useDeletedTracks = (): number =>
@@ -319,30 +301,32 @@ export const useDeletedTracks = (): number =>
     () => deletedVersion,
   )
 
-/** Moves a track to the OS Recycle Bin / Android Trash (or removes a PC track from the phone's cache). */
-export async function trashTrackOnHost(track: Track): Promise<{ ok: boolean; where: 'cache' | 'trash' | 'recycle-bin' }> {
+/**
+ * Moves a track to the OS Recycle Bin / Android Trash. A PC song on the phone only leaves the phone's cache: it stays in
+ * the library and playlists. `error` is set when it failed, not when the owner pressed Cancel in Android's dialog.
+ */
+export async function trashTrackOnHost(track: Track): Promise<{ ok: boolean; where: 'cache' | 'trash' | 'recycle-bin'; error?: string }> {
   const pcRemote = isPcTrack(track)
   const w = typeof window !== 'undefined' ? (window as unknown as {
-    Capacitor?: { getPlatform?: () => string; Plugins?: { ShellHost?: { trashTrack?: (o: { id: string; path: string; cacheOnly?: boolean }) => Promise<{ ok?: boolean }> } } }
+    Capacitor?: { getPlatform?: () => string; Plugins?: { ShellHost?: { trashTrack?: (o: { id: string; path: string; cacheOnly?: boolean }) => Promise<{ ok?: boolean; cancelled?: boolean; error?: string }> } } }
   }) : undefined
   const isAndroid = w?.Capacitor?.getPlatform?.() === 'android'
+  const where = pcRemote ? 'cache' : isAndroid ? 'trash' : 'recycle-bin'
   try {
-    if (isAndroid && w?.Capacitor?.Plugins?.ShellHost?.trashTrack) {
-      const res = await w.Capacitor.Plugins.ShellHost.trashTrack({ id: track.id, path: track.path, cacheOnly: pcRemote })
-      // Cancel in Android's Trash dialog (or a failure): the song stays (§113 check)
-      if (res?.ok === false) return { ok: false, where: pcRemote ? 'cache' : 'trash' }
-    } else {
-      await fetch('/shell-host/trash-track', {
+    const native = isAndroid ? w?.Capacitor?.Plugins?.ShellHost : undefined
+    const res = native?.trashTrack
+      ? await native.trashTrack({ id: track.id, path: track.path, cacheOnly: pcRemote })
+      : await fetch('/shell-host/trash-track', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: track.id, path: track.path, cacheOnly: pcRemote }),
-      }).catch(() => null)
-    }
-  } catch {
-    // Still remove from UI library if host endpoint is unavailable in dev mode
+        body: JSON.stringify({ id: track.id, path: track.path }),
+      }).then((r) => r.json() as Promise<{ ok?: boolean; cancelled?: boolean; error?: string }>)
+    if (!res?.ok) return { ok: false, where, error: res?.cancelled ? undefined : res?.error || 'no answer' }
+  } catch (e) {
+    return { ok: false, where, error: e instanceof Error ? e.message : String(e) }
   }
-  markTrackDeleted(track.id)
-  return { ok: true, where: pcRemote ? 'cache' : isAndroid ? 'trash' : 'recycle-bin' }
+  if (!pcRemote) markTrackDeleted(track.id)
+  return { ok: true, where }
 }
 
 // ---- Metadata Overlay (§72.A1 & A3)
@@ -439,7 +423,7 @@ export function overlayTrack(t: Track): Track {
 }
 
 export function overlayTracks(tracks: Track[], hidden: readonly string[] = getHiddenFolders()): Track[] {
-  const shown = tracks.filter((t) => !isTrackHidden(t, hidden) && !isTrackDeleted(t.id)).map(overlayTrack)
+  const shown = tracks.filter((t) => !isTrackHidden(t, hidden) && !deletedIds.has(t.id)).map(overlayTrack)
   return withArtistGenres(withCuratedInfo(withArrivalOrder(shown)))
 }
 

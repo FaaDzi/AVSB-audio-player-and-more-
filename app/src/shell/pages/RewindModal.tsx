@@ -43,7 +43,7 @@ export function isRewindDue(listening: Listening, now = Date.now()): boolean {
 export function markRewindViewed(now = Date.now()) {
   const freq = (getSetting('rewind_frequency') as string) || '1 Week'
   const key = currentRewindPeriodKey(now, freq)
-  localStorage.setItem('rewind_last_viewed', key)
+  try { localStorage.setItem('rewind_last_viewed', key) } catch { /* full: the card shows again */ }
 }
 
 export function RewindModal({ onClose }: { onClose: () => void }) {

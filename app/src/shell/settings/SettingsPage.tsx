@@ -127,7 +127,7 @@ export function SettingsPage({ initial, nav }: { initial?: string; nav?: object 
                 <div className="ms-settings-group" key={i}>
                   {visiblePages.map((p) => (
                     <button type="button" key={p.id} className={`ms-settings-item${selected === p.id ? ' on' : ''}`} aria-current={selected === p.id ? 'page' : undefined} onClick={() => show(p.id)}>
-                      <Icon name={p.icon} fill={selected === p.id} />
+                      <Icon name={p.icon} fill={!phone && selected === p.id} />
                       <span className="grow">{p.title}</span>
                       {p.id === 'app' && <UpdateDot />}
                     </button>

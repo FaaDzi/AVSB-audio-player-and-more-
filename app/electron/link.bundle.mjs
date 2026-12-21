@@ -5167,7 +5167,10 @@ function createLink(opts) {
         return [];
       }
     },
-    save: (phones) => fs.writeFileSync(phonesFile, JSON.stringify(phones, null, 2))
+    save: (phones) => {
+      fs.writeFileSync(`${phonesFile}.tmp`, JSON.stringify(phones, null, 2));
+      fs.renameSync(`${phonesFile}.tmp`, phonesFile);
+    }
   });
   function secretKey() {
     if (Array.isArray(opts.secretKey) && opts.secretKey.length === 32) {
@@ -5757,9 +5760,13 @@ function createLink(opts) {
       fs.mkdirSync(dir2, { recursive: true });
       const ext = path.extname(req.name);
       let file = path.join(dir2, req.name);
-      for (let n = 2; fs.existsSync(file); n++) file = path.join(dir2, `${req.name.slice(0, -ext.length)} (${n})${ext}`);
+      for (let n = 2; fs.existsSync(file) || fs.existsSync(`${file}.part`); n++) file = path.join(dir2, `${req.name.slice(0, -ext.length)} (${n})${ext}`);
       const part = `${file}.part`;
-      const out = fs.createWriteStream(part);
+      const out = fs.createWriteStream(part, { flags: "wx" });
+      let broken = null;
+      out.on("error", (e) => {
+        broken = e;
+      });
       const write = (b) => new Promise((resolve, reject) => {
         out.write(b, (e) => e ? reject(e) : resolve());
       });
@@ -5767,15 +5774,28 @@ function createLink(opts) {
       try {
         whole = await readBody(bi.recv, req, req.bytes, write);
       } catch (e) {
-        log(`couldn't save a song from a phone: ${e?.message ?? e}`);
-      } finally {
-        await new Promise((resolve) => out.end(resolve));
+        broken ??= e;
       }
-      if (!whole) {
-        fs.rmSync(part, { force: true });
-        return send(bi, header({ ok: false, error: "cut off" }));
+      await new Promise((resolve) => {
+        out.once("close", resolve);
+        if (out.closed) resolve();
+        else out.end();
+      });
+      if (whole && !broken) {
+        try {
+          fs.renameSync(part, file);
+        } catch (e) {
+          broken = e;
+        }
       }
-      fs.renameSync(part, file);
+      if (!whole || broken) {
+        if (broken) log(`couldn't save a song from a phone: ${broken?.message ?? broken}`);
+        try {
+          fs.rmSync(part, { force: true });
+        } catch {
+        }
+        return send(bi, header({ ok: false, error: broken ? "the PC couldn't save it" : "cut off" }));
+      }
       log(`received ${path.basename(file)} from a phone (${req.bytes} bytes)`);
       uploads.done(file);
       return send(bi, header({ ok: true, name: path.basename(file) }));

@@ -437,7 +437,11 @@ export function createLink(opts) {
     load: () => {
       try { return JSON.parse(fs.readFileSync(phonesFile, 'utf8')) } catch { return [] }
     },
-    save: (phones) => fs.writeFileSync(phonesFile, JSON.stringify(phones, null, 2)),
+    save: (phones) => {
+      // written beside it and swapped in: a crash halfway would unpair every phone
+      fs.writeFileSync(`${phonesFile}.tmp`, JSON.stringify(phones, null, 2))
+      fs.renameSync(`${phonesFile}.tmp`, phonesFile)
+    },
   })
 
   /** The PC's secret key, encrypted at rest (Windows DPAPI through Electron's safeStorage). */
@@ -1025,21 +1029,29 @@ export function createLink(opts) {
       // never over a file that's there: "name (2).flac"
       const ext = path.extname(req.name)
       let file = path.join(dir, req.name)
-      for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${req.name.slice(0, -ext.length)} (${n})${ext}`)
+      for (let n = 2; fs.existsSync(file) || fs.existsSync(`${file}.part`); n++) file = path.join(dir, `${req.name.slice(0, -ext.length)} (${n})${ext}`)
       const part = `${file}.part`
-      const out = fs.createWriteStream(part)
+      const out = fs.createWriteStream(part, { flags: 'wx' })
+      // a full disk or a folder that went away: unheard, it ended the whole link
+      let broken = null
+      out.on('error', (e) => { broken = e })
       const write = (b) => new Promise((resolve, reject) => { out.write(b, (e) => (e ? reject(e) : resolve())) })
       let whole = false
       try {
         whole = await readBody(bi.recv, req, req.bytes, write)
       } catch (e) {
-        log(`couldn't save a song from a phone: ${e?.message ?? e}`)
-      } finally {
-        await new Promise((resolve) => out.end(resolve))
+        broken ??= e
+      }
+      await new Promise((resolve) => { out.once('close', resolve); if (out.closed) resolve(); else out.end() })
+      if (whole && !broken) {
+        try { fs.renameSync(part, file) } catch (e) { broken = e }
       }
       // a cut-off transfer leaves nothing half-written in the library
-      if (!whole) { fs.rmSync(part, { force: true }); return send(bi, header({ ok: false, error: 'cut off' })) }
-      fs.renameSync(part, file)
+      if (!whole || broken) {
+        if (broken) log(`couldn't save a song from a phone: ${broken?.message ?? broken}`)
+        try { fs.rmSync(part, { force: true }) } catch { /* the disk itself is gone */ }
+        return send(bi, header({ ok: false, error: broken ? "the PC couldn't save it" : 'cut off' }))
+      }
       log(`received ${path.basename(file)} from a phone (${req.bytes} bytes)`)
       uploads.done(file)
       return send(bi, header({ ok: true, name: path.basename(file) }))

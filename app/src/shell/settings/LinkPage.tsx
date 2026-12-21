@@ -266,7 +266,7 @@ export function Phone() {
         )
       }
       await refreshLibrary().catch(() => {})
-      showToast('PC Link resynced and library refreshed')
+      showToast('Phone link and library are up to date')
     } catch (e) {
       showToast(String((e as Error)?.message ?? e))
     } finally {
@@ -303,9 +303,9 @@ export function Phone() {
                 {status?.running
                   ? status.online
                     ? status.lanPort
-                      ? `Streaming Host active (LAN HTTP port ${status.lanPort} + encrypted iroh P2P; real-time 128 kbps Low Data streaming ready).`
-                      : 'Listening for paired phones via encrypted iroh P2P with real-time 128 kbps Low Data streaming.'
-                    : 'Initializing encrypted P2P listener…'
+                      ? 'Ready for your phone, at home and away.'
+                      : 'Ready for your phone. The faster home Wi-Fi path is off.'
+                    : 'Starting…'
                   : 'Starts automatically as soon as a phone is paired.'}
               </small>
             </span>
@@ -319,9 +319,9 @@ export function Phone() {
             <Icon name="sync" />
             <span className="grow ms-set-text">
               <span className="ms-set-label">
-                {resyncing ? 'Resyncing & pre-warming…' : 'Resync / Pre-Warm Connection'}
+                {resyncing ? 'Reconnecting…' : 'Reconnect'}
               </span>
-              <small>Re-announce on local Wi-Fi and push updated library tracks to connected phones</small>
+              <small>Starts the phone link again and sends the current song list</small>
             </span>
           </button>
         </div>
@@ -371,22 +371,8 @@ export function Phone() {
       <div className="ms-set-card">
         <Icon name="shield" size={20} />
         <p>
-          Everything between a phone and this PC is paired and authenticated end to end with Ed25519
-          keys. On the same Wi-Fi, audio streams directly over an authenticated LAN HTTP channel at
-          full speed with zero storage used on your phone; when away from home, it switches
-          automatically to encrypted P2P or relay transport. Low Data mode encodes live 128 kbps
-          Opus on the fly without waiting for full-file transcoding.
-          {status && (
-            <>
-              {' '}
-              This PC is{' '}
-              {status.running
-                ? status.online
-                  ? 'ready for its phones.'
-                  : 'starting…'
-                : 'not listening: it starts once a phone is paired.'}
-            </>
-          )}
+          Only a phone you allowed can connect, and only the songs in your library folders are shared. Away from home the
+          connection is encrypted. On your own Wi-Fi songs are sent directly, unencrypted, and every request is signed.
         </p>
       </div>
 
@@ -473,6 +459,7 @@ export function ConnectToPc() {
   const [busy, setBusy] = useState<string | null>(null)
   const [typed, setTyped] = useState('')
   const [forgetting, setForgetting] = useState(false)
+  const [outside, setOutside] = useState<string | null>(null)
   const [resyncing, setResyncing] = useState(false)
   const [latencyMs, setLatencyMs] = useState<number | null>(null)
 
@@ -521,13 +508,10 @@ export function ConnectToPc() {
   }
 
   useEffect(() => {
-    const now = takePairLink()
-    if (now) void pairWith(now)
-    return onPairLink(() => {
-      const l = takePairLink()
-      if (l) void pairWith(l)
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // from another app or a web page, so it asks before joining a PC you may not know
+    const take = () => { const l = takePairLink(); if (l) setOutside(l) }
+    take()
+    return onPairLink(take)
   }, [])
 
   const scan = () =>
@@ -559,13 +543,31 @@ export function ConnectToPc() {
         setLatencyMs(typeof next?.latencyMs === 'number' ? next.latencyMs : elapsed)
       }
       await refreshLibrary().catch(() => {})
-      showToast('Connection pre-warmed & PC library synced')
+      showToast("The PC's songs are up to date")
     } catch (e) {
       showToast(String((e as Error)?.message ?? e))
     } finally {
       setResyncing(false)
     }
   }
+
+  const askOutside = outside && (
+    <Dialog
+      title="Pair with this PC?"
+      onClose={() => setOutside(null)}
+      footer={
+        <>
+          <button type="button" className="ms-btn text" onClick={() => setOutside(null)}>Cancel</button>
+          <button type="button" className="ms-btn primary" onClick={() => { setOutside(null); void pairWith(outside) }}>Pair</button>
+        </>
+      }
+    >
+      <p>
+        A pairing link from outside this app was opened. Only go on if you made it yourself on your PC.
+        {st?.paired ? ` It replaces ${st.name}.` : ''}
+      </p>
+    </Dialog>
+  )
 
   if (st?.paired) {
     const effectiveLatency = st.latencyMs ?? latencyMs
@@ -591,14 +593,15 @@ export function ConnectToPc() {
       ? `${st.name} no longer accepts this phone. Pair again from the PC`
       : st.connected
         ? st.transport === 'lan-http'
-          ? 'Streaming over direct local Wi-Fi HTTP with Range seeking and live 128 kbps Low Data support.'
+          ? 'Playing straight from the PC over your own Wi-Fi.'
           : st.path === 'relayed'
-            ? 'Connected through an encrypted relay. Ensure both devices are on the same Wi-Fi and firewall allows local traffic for direct LAN speed.'
-            : 'Connected directly via encrypted P2P QUIC with zero-storage RAM streaming.'
-        : `${st.name} is offline or asleep. Tap Resync / Pre-Warm Connection to wake up the link.`
+            ? 'Connected through an encrypted relay, which is slower. At home, check that both are on the same Wi-Fi.'
+            : 'Connected directly and encrypted.'
+        : `${st.name} is offline or asleep. Reconnect tries again.`
 
     return (
       <>
+        {askOutside}
         <section className="ms-set-section">
           <h3>Your PC</h3>
           <div className="ms-set-group">
@@ -616,7 +619,7 @@ export function ConnectToPc() {
               <Icon name="library_music" />
               <span className="grow ms-set-text">
                 {st.songs} songs from this PC
-                <small>In your Library, in the {st.name} folder (streamed in RAM · 0 MB phone storage used)</small>
+                <small>In your Library, in the {st.name} folder</small>
               </span>
             </div>
             <button
@@ -628,10 +631,10 @@ export function ConnectToPc() {
               <Icon name="bolt" />
               <span className="grow ms-set-text">
                 <span className="ms-set-label">
-                  {resyncing ? 'Pinging PC & refreshing library…' : 'Resync / Pre-Warm Connection'}
+                  {resyncing ? 'Reconnecting…' : 'Reconnect'}
                 </span>
                 <small>
-                  Ping {st.name}, establish a direct local Wi-Fi path, and refresh the library track list immediately
+                  Finds the fastest way to {st.name} and reads its song list again
                 </small>
               </span>
             </button>
@@ -687,6 +690,7 @@ export function ConnectToPc() {
 
   return (
     <>
+      {askOutside}
       <section className="ms-set-section">
         <div className="ms-set-group">
           <button type="button" className="ms-set-row clickable" disabled={!!busy} onClick={scan}>
@@ -726,9 +730,8 @@ export function ConnectToPc() {
       <div className="ms-set-card">
         <Icon name="shield" size={20} />
         <p>
-          Everything between this phone and your PC is encrypted end to end, at home and away. The
-          PC only shares the songs in its library folders, and streamed tracks play directly in RAM
-          without filling your phone&apos;s storage.
+          Only a phone you allowed can connect, and the PC only shares the songs in its library folders. Away from home
+          the connection is encrypted. On your own Wi-Fi songs are sent directly, unencrypted, and every request is signed.
         </p>
       </div>
     </>

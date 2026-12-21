@@ -933,13 +933,14 @@ class LinkPlugin : Plugin() {
         rangeHeader: String?,
         cacheKey: String,
         startSec: Double = 0.0,
+        raw: Boolean = false,
     ): SongStreamResult? {
         val base = activeLanBase ?: return null
         val token = activeLanToken ?: return null
         val q = if (lowData) 1 else 0
         var httpConn: HttpURLConnection? = null
         return try {
-            val url = URL("$base/song/${Uri.encode(id)}?lowdata=$q" + if (startSec > 0) "&t=$startSec" else "")
+            val url = URL("$base/song/${Uri.encode(id)}?lowdata=$q" + (if (startSec > 0) "&t=$startSec" else "") + if (raw) "&raw=1" else "")
             httpConn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 1500
                 readTimeout = 20000
@@ -966,7 +967,7 @@ class LinkPlugin : Plugin() {
             val rawIn = httpConn.inputStream
             val whole = startSec <= 0 && rangeStart(rangeHeader).let { it == null || it == 0L }
             val total = contentRange?.substringAfterLast('/')?.toLongOrNull() ?: len
-            val writer = if (whole && (!lowData || mime == "audio/ogg")) startCacheWrite(cacheKey, mime, total) else null
+            val writer = if (whole && !raw && (!lowData || mime == "audio/ogg")) startCacheWrite(cacheKey, mime, total) else null
             val conn = httpConn
             SongStreamResult(mime, code, len, contentRange, acceptRanges, cachingStream(rawIn, writer, lowData) { runCatching { conn.disconnect() } })
         } catch (e: Exception) {
@@ -990,7 +991,7 @@ class LinkPlugin : Plugin() {
      * `iroh` QUIC when remote/relayed, backed by bounded RAM LRU cache (`0 MB` flash storage used unless saved offline).
      */
     @JvmOverloads
-    fun openSongStream(id: String, lowData: Boolean = false, rangeHeader: String? = null, startSec: Double = 0.0, stopOthers: Boolean = true): SongStreamResult? {
+    fun openSongStream(id: String, lowData: Boolean = false, rangeHeader: String? = null, startSec: Double = 0.0, stopOthers: Boolean = true, raw: Boolean = false): SongStreamResult? {
         if (!Regex("^[A-Za-z0-9_-]{1,64}$").matches(id) || !paired()) return null
         val cacheKey = if (lowData) "$id-low" else id
         // §112 B: a Low Data song cut by a weak signal comes back from `startSec` (the PC encodes from there), so the
@@ -998,9 +999,10 @@ class LinkPlugin : Plugin() {
         val partway = lowData && startSec > 0
         if (!partway) {
             File(offlineDir(), id).takeIf { it.exists() }?.let { f -> fileResult(f, "application/octet-stream", rangeHeader)?.let { return it } }
-            cachedSongFile(cacheKey)?.let { f -> fileResult(f, cachedMime(cacheKey), rangeHeader)?.let { return it } }
+            // raw: the PC's own file. What was cached while playing may be its 16-bit version
+            if (!raw) cachedSongFile(cacheKey)?.let { f -> fileResult(f, cachedMime(cacheKey), rangeHeader)?.let { return it } }
         }
-        openLanSongStream(id, lowData, rangeHeader, cacheKey, if (partway) startSec else 0.0)?.let { return it }
+        openLanSongStream(id, lowData, rangeHeader, cacheKey, if (partway) startSec else 0.0, raw)?.let { return it }
         // §84 A: a seek asks for "bytes=N-"; the PC resumes the file there (low data is transcoded live, so it restarts)
         val from = if (lowData) 0L else Regex("^bytes=(\\d+)-").find(rangeHeader ?: "")?.groupValues?.get(1)?.toLongOrNull() ?: 0L
         val askedAt = SystemClock.elapsedRealtime()
@@ -1015,7 +1017,7 @@ class LinkPlugin : Plugin() {
                 withConnection { c ->
                     Log.i(TAG, "songStream $id: connection after ${SystemClock.elapsedRealtime() - askedAt} ms")
                     val bi = c.openBi()
-                    bi.send().writeAll((JSONObject().put("op", "song").put("id", id).put("from", from).put("lowData", lowData).put("startSec", if (partway) startSec else 0.0).toString() + "\n").toByteArray())
+                    bi.send().writeAll((JSONObject().put("op", "song").put("id", id).put("from", from).put("lowData", lowData).put("startSec", if (partway) startSec else 0.0).put("raw", raw).toString() + "\n").toByteArray())
                     bi.send().finish()
                     val headerBuf = ByteArrayOutputStream(512)
                     var nl = -1
@@ -1132,7 +1134,7 @@ class LinkPlugin : Plugin() {
                             super.close()
                         }
                     }
-                    val writer = if (from == 0L && !partway && (!lowData || mime == "audio/ogg")) startCacheWrite(cacheKey, mime, expectedSize) else null
+                    val writer = if (from == 0L && !partway && !raw && (!lowData || mime == "audio/ogg")) startCacheWrite(cacheKey, mime, expectedSize) else null
                     val body = cachingStream(stream, writer, lowData) {}
                     when {
                         from > 0L && expectedSize > from -> SongStreamResult(mime, 206, expectedSize - from, "bytes $from-${expectedSize - 1}/$expectedSize", "bytes", body)
@@ -1424,7 +1426,7 @@ class LinkPlugin : Plugin() {
         scope.launch {
             if (!paired()) return@launch call.reject("Not paired with a PC")
             // copied first, so the PC is told the exact size before the bytes start
-            val tmp = File(context.cacheDir, "link-upload.tmp")
+            val tmp = File.createTempFile("link-upload", ".tmp", context.cacheDir)
             runCatching {
                 context.contentResolver.openInputStream(Uri.parse(uri))?.use { inp -> tmp.outputStream().use { inp.copyTo(it) } } ?: error("can't read the song")
                 val size = tmp.length()
@@ -1594,7 +1596,8 @@ class LinkPlugin : Plugin() {
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun saveToMusic(id: String, name: String): Long {
-        val song = openSongStream(id, stopOthers = false) ?: error("the PC can't be reached")
+        // only WAVs are sent as something else (a 16-bit FLAC) unless asked for as they are
+        val song = openSongStream(id, stopOthers = false, raw = name.endsWith(".wav", true)) ?: error("the PC can't be reached")
         song.stream.use { input ->
             val size = song.contentLength
             val room = StatFs(Environment.getExternalStorageDirectory().path).availableBytes

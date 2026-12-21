@@ -41,10 +41,18 @@ crashReporter.start({ uploadToServer: false })
 const logFile = path.join(dataDir, 'logs', 'app.log')
 const LOG_LIMIT_BYTES = 2e6
 
+let logBytes = 0
+
 function logToFile(message) {
   try {
     fs.mkdirSync(path.dirname(logFile), { recursive: true })
-    fs.appendFileSync(logFile, `${new Date().toISOString()} ${message}\n`)
+    const line = `${new Date().toISOString()} ${message}\n`
+    // the app runs for weeks, so not only at the start
+    if ((logBytes += Buffer.byteLength(line)) > LOG_LIMIT_BYTES) {
+      logBytes = 0
+      fs.renameSync(logFile, `${logFile}.old`)
+    }
+    fs.appendFileSync(logFile, line)
   } catch {
     // a log that can't be written must never take the app down
   }
@@ -52,7 +60,7 @@ function logToFile(message) {
 if (movedData) logToFile(movedData)
 
 try {
-  if (fs.statSync(logFile).size > LOG_LIMIT_BYTES) fs.renameSync(logFile, `${logFile}.old`)
+  logBytes = fs.statSync(logFile).size
 } catch {
   // no log yet
 }
@@ -497,8 +505,10 @@ app.whenReady().then(async () => {
     try {
       const bytes = unprotectKey(fs.readFileSync(keyFile))
       if (bytes.length === 32) return Array.from(bytes)
-    } catch {
-      // Missing or invalid key from another account: generate fresh key protected with DPAPI
+    } catch (e) {
+      // none yet, or another Windows account's: a new key. A file that's only locked right now must not be replaced,
+      // or every phone has to pair again
+      if (e?.code && e.code !== 'ENOENT') throw e
     }
     const raw = randomBytes(32)
     try {
@@ -560,13 +570,20 @@ app.whenReady().then(async () => {
 
   function spawnLinkWorker() {
     if (isQuitting || linkWorker) return
+    let secretKey
+    try {
+      secretKey = loadOrCreateLinkSecretKey()
+    } catch (e) {
+      logToFile(`Link: the key can't be read right now, trying again: ${e?.message ?? e}`)
+      setTimeout(() => spawnLinkWorker(), 30_000)
+      return
+    }
     try {
       const worker = utilityProcess.fork(path.join(__dirname, 'link-worker.cjs'), [], {
         serviceName: 'AVSB Streaming Host',
       })
       linkWorker = worker
       linkWorkerReady = false
-      const secretKey = loadOrCreateLinkSecretKey()
       const snap = buildLibrarySnapshot()
       lastPushedVersion = snap.version
       worker.on('message', async (msg) => {

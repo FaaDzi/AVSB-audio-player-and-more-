@@ -109,7 +109,7 @@ export function ResultsPage({ db, save, bracket, onBack, onBracket, onNew }: { d
       setTimeout(light(1, 0.4), 900),
       setTimeout(light(2, -0.4), 1900),
       setTimeout(() => {
-        localStorage.setItem(REVEALED_KEY, save.startedAt)
+        try { localStorage.setItem(REVEALED_KEY, save.startedAt) } catch { /* full: the reveal plays again */ }
         setLit(3)
         sfx.playChampion()
         fireConfetti(3200)
