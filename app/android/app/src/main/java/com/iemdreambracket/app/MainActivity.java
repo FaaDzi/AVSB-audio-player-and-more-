@@ -34,7 +34,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DirectDacPlugin.class); // Direct to DAC: native playback at the song's own rate to a USB DAC (plan §77)
         registerPlugin(BulkWorkPlugin.class); // Import song art / Sync lyrics in the background, like Mihon (plan §90 B)
         registerPlugin(SystemEqPlugin.class); // §119: the EQ in other apps (Wavelet-style)
-        registerPlugin(EqProbePlugin.class); // TEMP §128 R1.1: EQ measurement; remove before 1.1.6 stable
         registerPlugin(BudsHeadTrackerPlugin.class); // 360 audio: Galaxy Buds' own head tracking over Samsung's RFCOMM service (plan §104 C)
         super.onCreate(savedInstanceState);
         getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {

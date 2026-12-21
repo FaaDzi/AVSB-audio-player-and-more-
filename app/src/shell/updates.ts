@@ -26,11 +26,11 @@ export interface Update {
   url: string
 }
 
-/** "v1.2.0-preview.31" → [1, 2, 0, 31]; a plain release sorts above its previews. Null when it isn't a version. */
+/** "v1.2.0-preview.31" → [1, 2, 0, 31]; a plain release sorts above its release candidates (rc), those above its previews. Null when it isn't a version. */
 export function parseVersion(tag: string): number[] | null {
-  const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-[a-z]*\.?(\d+))?$/i.exec(tag.trim())
+  const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([a-z]*)\.?(\d+))?$/i.exec(tag.trim())
   if (!m) return null
-  return [Number(m[1]), Number(m[2]), Number(m[3] ?? 0), m[4] === undefined ? Infinity : Number(m[4])]
+  return [Number(m[1]), Number(m[2]), Number(m[3] ?? 0), m[5] === undefined ? Infinity : Number(m[5]) + (m[4].toLowerCase() === 'rc' ? 1e6 : 0)]
 }
 
 export function isNewer(tag: string, than: string): boolean {

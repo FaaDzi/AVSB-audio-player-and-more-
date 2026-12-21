@@ -4,8 +4,9 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('musicHost', {
   /** Windows' folder picker, for Local Library. Answers the folder, or null. */
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
-  /** §119: AVSB's EQ in Equalizer APO (text = the AVSB.txt include; null empties it). Answers { ok, error? }. */
-  apoWrite: (text) => ipcRenderer.invoke('apo-write', text == null ? null : String(text)),
+  /** §119: AVSB's EQ in Equalizer APO (text = the AVSB.txt include; null empties it; resting = keep it
+   * empty while AVSB itself plays). Answers { ok, error? }. */
+  apoWrite: (text, resting) => ipcRenderer.invoke('apo-write', text == null ? null : String(text), Boolean(resting)),
   /** Opens a song from the library in the default Windows app. */
   openSong: (songPath) => ipcRenderer.invoke('open-song', String(songPath)),
   /** Switches between standard window and compact floating mini player widget. */

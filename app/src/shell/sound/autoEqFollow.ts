@@ -45,6 +45,47 @@ export function untouched(last: AppliedAutoEq | null, eq: EqState, device: strin
   )
 }
 
+/** The AutoEQ of the gear's lab settings with the target tilted by `hrirId` ('' = no tilt); null when there is none. */
+async function workOut(device: string | null, hrirId: string) {
+  const lab = getLab(device)
+  const [db, refs, df] = await Promise.all([loadDatabase(), loadRefsOnce(), loadDf()])
+  const d = device ? db.catalog.byId.get(device) : undefined
+  const strength = isSpeakerDevice(device) ? 0 : isHeadphoneDevice(device) || (d && kindOfIem(d) === 'headphones') ? 0.5 : 1
+  const grid = db.catalog.data.grid
+  const scene = eqScene({ catalog: db.catalog, refs, fit: loadFit(), airMode: airMode() }, device, { ...lab, hrtf: hrirId ? hrtfTilt(df, hrirId, grid, strength)?.curve ?? null : null })
+  const r = autoEq(scene, lab.filters, lab.gentle ? 'standard' : 'precise', familyOf(db.catalog, device) === 'iem')
+  return r && { filters: r.filters, preamp: getEq().headroom ? 0 : r.preamp, afterDb: r.afterDb }
+}
+
+/**
+ * §136: the HRTF the EQ in other apps still needs in its target, or null when they take AVSB's own EQ. Immersion's
+ * speakers bring the HRTF only inside AVSB, so an untouched AutoEQ made without the tilt is wrong everywhere else.
+ */
+export function otherAppsHrir(last: AppliedAutoEq | null, eq: EqState, device: string | null, s: SpatialSettings, labHrtf: boolean): string | null {
+  if (!labHrtf || !hrtfInSound(s) || !untouched(last, eq, device)) return null
+  const want = soundHrirId(s)
+  return last.hrirId === want ? null : want
+}
+
+let otherApps: { key: string; eq: Promise<{ filters: Biquad[]; preamp: number } | null> } | null = null
+/** §136: the filters other apps get in place of AVSB's while Immersion is on; null = the same as AVSB. Worked out once. */
+export function otherAppsEq(): Promise<{ filters: Biquad[]; preamp: number } | null> {
+  const device = getGear().active
+  const lab = getLab(device)
+  const last = lastAutoEq()
+  const hrirId = lab.aim.kind === 'off' ? null : otherAppsHrir(last, getEq(), device, loadSpatial(), Boolean(lab.hrtf))
+  if (hrirId === null) return Promise.resolve(null)
+  const key = JSON.stringify([device, hrirId, lab, last, getEq().headroom, loadFit(), airMode()])
+  if (otherApps?.key !== key) {
+    otherApps = { key, eq: workOut(device, hrirId).catch((e) => {
+      otherApps = null
+      logLine('WARN', 'EQ', `EQ for other apps failed: ${e}`)
+      return null
+    }) }
+  }
+  return otherApps.eq
+}
+
 async function reapply(hrirId: string) {
   const device = getGear().active
   const last = lastAutoEq()
@@ -53,17 +94,12 @@ async function reapply(hrirId: string) {
   // nothing to redo: the same HRTF tilt (or none wanted) and the same noise mode
   if ((!lab.hrtf || last.hrirId === hrirId) && (last.anc ?? '') === noiseAnc()) return
   if (!lab.hrtf) hrirId = ''
-  const [db, refs, df] = await Promise.all([loadDatabase(), loadRefsOnce(), loadDf()])
+  const r = await workOut(device, hrirId)
   // the user may have changed something while that loaded
   if (!untouched(lastAutoEq(), getEq(), device) || getGear().active !== device || (lab.hrtf && tiltBy(loadSpatial()) !== hrirId)) return
-  const d = device ? db.catalog.byId.get(device) : undefined
-  const strength = isSpeakerDevice(device) ? 0 : isHeadphoneDevice(device) || (d && kindOfIem(d) === 'headphones') ? 0.5 : 1
-  const grid = db.catalog.data.grid
-  const scene = eqScene({ catalog: db.catalog, refs, fit: loadFit(), airMode: airMode() }, device, { ...lab, hrtf: hrirId ? hrtfTilt(df, hrirId, grid, strength)?.curve ?? null : null })
-  const r = autoEq(scene, lab.filters, lab.gentle ? 'standard' : 'precise', familyOf(db.catalog, device) === 'iem')
   if (!r) return
   const eq = getEq()
-  const preamp = eq.headroom ? 0 : r.preamp
+  const { preamp } = r
   setEq({ mode: 'advanced+', filters: r.filters, preamp, on: true, preset: AUTOSAVE })
   setSessionAutosave(device, presetFrom({ ...eq, filters: r.filters, preamp }, AUTOSAVE, device))
   rememberAutoEq(device, r.filters, preamp)

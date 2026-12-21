@@ -89,7 +89,7 @@ function OtherAppsEq() {
   const phone = isAndroid()
   return (
     <Switch label={phone ? 'EQ in other apps' : 'EQ in Equalizer APO'} icon="apps" on={Boolean(getSetting('systemeq'))} onChange={(on) => setSetting('systemeq', on)}
-      why={phone ? 'Your EQ and AutoEQ in other music and video apps. 360 and crossfeed stay in AVSB.' : 'Equalizer APO plays your EQ and AutoEQ for every app.'} />
+      why={phone ? 'Your EQ and AutoEQ in other music and video apps. Immersion, 360 and crossfeed stay in AVSB.' : 'Equalizer APO plays your EQ and AutoEQ for other apps, and rests while AVSB plays.'} />
   )
 }
 

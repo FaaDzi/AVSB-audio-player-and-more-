@@ -398,6 +398,8 @@ app.whenReady().then(async () => {
   // gets an AVSB.txt include, replaced atomically on every change, and one "Include: AVSB.txt" line in config.txt.
   // The folder needs admin once: Windows asks, and only that folder's write access is granted to this user.
   let apoAskedAdmin = false
+  // §136: what AVSB.txt should hold once AVSB stops playing; written on quit so other apps keep the EQ
+  let apoAfterRest = null
   const apoConfigDir = () => new Promise((resolve) => {
     execFile('reg', ['query', 'HKLM\\SOFTWARE\\EqualizerAPO', '/v', 'ConfigPath'], { windowsHide: true }, (err, out) => {
       const m = !err && /ConfigPath\s+REG_\w+\s+(.+)/i.exec(String(out))
@@ -413,10 +415,13 @@ app.whenReady().then(async () => {
     const now = fs.existsSync(cfg) ? fs.readFileSync(cfg, 'utf8') : ''
     if (!/^\s*Include:\s*AVSB\.txt\s*$/im.test(now)) fs.appendFileSync(cfg, `${now && !now.endsWith('\n') ? '\r\n' : ''}Include: AVSB.txt\r\n`)
   }
-  ipcMain.handle('apo-write', async (_event, text) => {
+  ipcMain.handle('apo-write', async (_event, wanted, resting) => {
+    let text = wanted
     if (text !== null && (typeof text !== 'string' || text.length > 20000)) return { ok: false, error: 'refused' }
     const dir = await apoConfigDir()
     if (!dir || !fs.existsSync(dir)) return { ok: false, error: 'Equalizer APO is not installed' }
+    apoAfterRest = resting && text !== null ? { dir, text } : null
+    if (resting) text = null
     try {
       apoWrite(dir, text)
       return { ok: true }
@@ -430,6 +435,10 @@ app.whenReady().then(async () => {
       await new Promise((resolve) => execFile('powershell', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => resolve()))
       try { apoWrite(dir, text); return { ok: true } } catch (e2) { return { ok: false, error: String(e2.message ?? e2) } }
     }
+  })
+
+  app.on('will-quit', () => {
+    if (apoAfterRest) try { apoWrite(apoAfterRest.dir, apoAfterRest.text) } catch (e) { logToFile(`Equalizer APO: ${e.message ?? e}`) }
   })
 
   ipcMain.handle('save-lyrics', async (_event, wanted, text) => {

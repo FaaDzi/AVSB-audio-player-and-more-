@@ -16,6 +16,9 @@ describe('update check (plan §83)', () => {
     expect(isNewer('v1.2.0', '1.2.0-preview.31')).toBe(true)
     expect(isNewer('v1.2.0-preview.31', '1.2.0-preview.4')).toBe(true)
     expect(isNewer('v1.2.0-preview.31', '1.1.2')).toBe(true)
+    expect(isNewer('v1.1.6-preview.5', '1.1.6-rc.1')).toBe(false)
+    expect(isNewer('v1.1.6-rc.1', '1.1.6-preview.5')).toBe(true)
+    expect(isNewer('v1.1.6', '1.1.6-rc.1')).toBe(true)
     expect(isNewer('nightly', '1.1.0')).toBe(false)
   })
   it('Stable takes the newest full release and this platform\'s file; Preview may take a pre-release', () => {

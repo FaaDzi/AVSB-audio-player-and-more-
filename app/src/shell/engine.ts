@@ -7,7 +7,7 @@ import { DirectDac, directBlocker, setDirectView, type DirectBlocker } from '../
 import { isAndroid, setStreamFocus, STREAM_INTERRUPTED } from '../platform'
 import { loadSpatial, onSpatialChange } from '../spatial/settings'
 import { onDeviceChange } from '../fit/system'
-import { chainDb } from '../eq/biquad'
+import { chainDb, type Biquad } from '../eq/biquad'
 import { isPcTrack, type Track } from './library'
 import { balanceDb, eqFilters, getEq } from './eqState'
 import { bandCurves, getChannels } from './sound/channels'
@@ -1269,11 +1269,12 @@ function deviationOf(sound: ReturnType<typeof getSound>, soundDb: Database, soun
 
 /**
  * §119: the curve playing now (EQ filters plus the Sound correction, without the preamp), in dB at `freqs`, for the
- * EQ in other apps (Android DynamicsProcessing, Equalizer APO). Flat when both are off.
+ * EQ in other apps (Android DynamicsProcessing, Equalizer APO). Flat when both are off. `instead`: these EQ filters
+ * in place of the ones playing (§136).
  */
-export function playingCurveDb(freqs: number[]): number[] {
+export function playingCurveDb(freqs: number[], instead?: Biquad[]): number[] {
   const eq = getEq()
-  const filters = eq.on ? eqFilters(eq) : []
+  const filters = instead ?? (eq.on ? eqFilters(eq) : [])
   const sound = getSound()
   const sim = sound.aim.kind !== 'off' && !sound.bypass && soundEnvReady() ? currentSound() : null
   const grid = sim?.curve ? soundDb!.catalog.data.grid : GRID

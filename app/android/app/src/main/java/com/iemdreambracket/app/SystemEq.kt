@@ -40,14 +40,13 @@ object SystemEqState {
     val effects = HashMap<Int, DynamicsProcessing>()
 
     @SuppressLint("NewApi")
-    // f/g/p default to the live curve; the §128 probe passes its own so measuring never touches the live effect
-    fun build(session: Int, f: FloatArray = freqs, g: FloatArray = gains, p: Float = preamp): DynamicsProcessing? {
-        if (Build.VERSION.SDK_INT < 28 || f.isEmpty()) return null
+    fun build(session: Int): DynamicsProcessing? {
+        if (Build.VERSION.SDK_INT < 28 || freqs.isEmpty()) return null
         return try {
-            val n = f.size
+            val n = freqs.size
             val cfg = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, n, false, 0, false, 0, true).build()
             val dp = DynamicsProcessing(0, session, cfg)
-            apply(dp, f, g, p)
+            apply(dp)
             dp.enabled = !(session == 0 && ownPlaying)
             dp
         } catch (e: RuntimeException) {
@@ -57,13 +56,13 @@ object SystemEqState {
     }
 
     @SuppressLint("NewApi")
-    fun apply(dp: DynamicsProcessing, f: FloatArray = freqs, g: FloatArray = gains, p: Float = preamp) {
+    fun apply(dp: DynamicsProcessing) {
         if (Build.VERSION.SDK_INT < 28) return
-        val eq = DynamicsProcessing.Eq(true, true, f.size)
+        val eq = DynamicsProcessing.Eq(true, true, freqs.size)
         // a band's cutoff is its upper edge: the gain holds from the previous edge up to this one
-        for (i in f.indices) {
-            val top = if (i + 1 < f.size) kotlin.math.sqrt(f[i] * f[i + 1]) else 20000f
-            eq.setBand(i, DynamicsProcessing.EqBand(true, top, g[i] + p))
+        for (i in freqs.indices) {
+            val top = if (i + 1 < freqs.size) kotlin.math.sqrt(freqs[i] * freqs[i + 1]) else 20000f
+            eq.setBand(i, DynamicsProcessing.EqBand(true, top, gains[i] + preamp))
         }
         dp.setPreEqAllChannelsTo(eq)
         dp.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1f, 0f))

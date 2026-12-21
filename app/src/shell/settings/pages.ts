@@ -209,8 +209,8 @@ export const PAGE_GROUPS: Page[][] = [
           nav('Spatial & Crossfeed', 'Crossfeed, virtual speakers and your HRTF. 360 audio is in Connected control.', 'surround_sound', 'spatial'),
           // §119: the EQ in other apps (Android: Wavelet-style; PC: Equalizer APO, kept live)
           ONPHONE
-            ? toggle('systemeq', 'EQ in other apps', 'Your EQ and AutoEQ play in other music and video apps too. 360 and crossfeed stay in AVSB.', 'apps', false)
-            : toggle('systemeq', 'EQ in Equalizer APO', 'Keeps Equalizer APO playing your EQ and AutoEQ for every app. Windows asks for admin once.', 'apps', false),
+            ? toggle('systemeq', 'EQ in other apps', 'Your EQ and AutoEQ play in other music and video apps too. Immersion, 360 and crossfeed stay in AVSB.', 'apps', false)
+            : toggle('systemeq', 'EQ in Equalizer APO', 'Keeps Equalizer APO playing your EQ and AutoEQ for other apps; it rests while AVSB plays. Immersion stays in AVSB. Windows asks for admin once.', 'apps', false),
         ] },
         { title: 'Tools and tests', rows: [
           nav('Audio Tools & Diagnostics', 'Fit & seal, left/right & phase, and channel balance', 'biotech', 'audio-tools'),

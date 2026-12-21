@@ -1,9 +1,7 @@
 import { openHrtfTestOnArrival, SpatialCrossfeedSection } from '../sound/SoundSection'
 import { version } from '../../../package.json'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { isAndroid, saveFile } from '../../platform'
-import { runEqProbe } from '../sound/eqProbe' // TEMP §128 R1.1
-import { useLibrary } from '../library'
+import { saveFile } from '../../platform'
 import { createPortal } from 'react-dom'
 import { Chip, Dialog, Icon, IconButton, Menu, PickSheet, useLongPress } from '../ui'
 import { useShell } from '../context'
@@ -29,7 +27,7 @@ import { kindOfIem } from '../../data/catalog'
 import { DevicePickerModal } from '../sound/AudioProfileSheet'
 import { getSetting, setSetting, useSettings } from './store'
 import { chainDb, type Biquad } from '../../eq/biquad'
-import { clearCrash, clearLogs, lastCrash, logLine, useLogs } from '../logs'
+import { clearCrash, clearLogs, lastCrash, useLogs } from '../logs'
 import { host, type AppProcessMetric } from '../host'
 import { PROVIDERS } from '../metadata'
 import { hearingNote, loadHearing, saveHearing, summarise } from '../../hearing/hearing'
@@ -1229,8 +1227,7 @@ export function Storage() {
 const LEVELS = ['ALL', 'DEBUG', 'INFO', 'WARN', 'ERROR']
 
 export function Logs() {
-  const { showToast, play, setPlaying } = useShell()
-  const library = useLibrary()
+  const { showToast } = useShell()
   const [level, setLevel] = useState('ALL')
   const [query, setQuery] = useState('')
   const logs = useLogs()
@@ -1350,8 +1347,6 @@ export function Logs() {
       {moreMenu && <Menu x={moreMenu.x} y={moreMenu.y} onClose={() => setMoreMenu(null)} items={[
         { label: 'Share logs', icon: 'share', onSelect: () => showToast('Sharing does nothing in this layout build') },
         { label: 'Clear logs', icon: 'delete', onSelect: clearLogs },
-        // TEMP §128 R1.1: EQ-in-other-apps measurement; remove before 1.1.6 stable
-        ...(isAndroid() ? [{ label: 'EQ measurement (temporary)', icon: 'graphic_eq', onSelect: () => { void runEqProbe(library, play, setPlaying, showToast).catch((e: unknown) => { logLine('ERROR', 'EQ', `Probe: ${String(e)}`); showToast(`Measurement stopped: ${String(e)}`) }) } }] : []),
       ]} />}
     </>
   )
