@@ -110,6 +110,20 @@ export function EqGraph(props: {
   const [hover, setHover] = useState<number | null>(null)
   const [innerSel, setInnerSel] = useState<number | null>(null)
   const [dbRange, setDbRange] = useState<(typeof DB_SCALES)[number]>(18)
+  // §139 A12: lines switched off in the legend, and "+ Node" (a tap anywhere adds a filter)
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set())
+  const [adding, setAdding] = useState(false)
+  const key = (id: string, label: string) => (
+    <button
+      type="button"
+      className={`${id}${off.has(id) ? ' off' : ''}`}
+      aria-pressed={!off.has(id)}
+      onClick={() => setOff((was) => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next })}
+    >
+      {label}
+    </button>
+  )
+  const placing = adding && !!props.onAdd && props.freeHz && props.toneHz === null
   const sel = props.selected !== undefined ? props.selected : innerSel
   const setSel = (i: number | null) => {
     setInnerSel(i)
@@ -177,7 +191,7 @@ export function EqGraph(props: {
   const selTopPct = selHandle ? (yOf(selHandle.db) / H) * 100 : 50
 
   return (
-    <div className={`ms-eqg${props.compact ? ' compact' : ''}${props.on ? ' on' : ''}${props.toneHz !== null ? ' tone' : ''}`}>
+    <div className={`ms-eqg${placing ? ' placing' : ''}${props.compact ? ' compact' : ''}${props.on ? ' on' : ''}${props.toneHz !== null ? ' tone' : ''}`}>
       <div className="ms-eqg-db" aria-hidden="true">
         {dbTicks.map((db) => <span key={db} style={{ top: `${(yOf(db) / H) * 100}%` }}>{db > 0 ? `+${db}` : db}</span>)}
       </div>
@@ -193,7 +207,7 @@ export function EqGraph(props: {
             const p = at(e)
             const r = plot.current!.getBoundingClientRect()
             const lineY = r.top + (yOf(curveAt(grid, eqDb, p.hz)) / H) * r.height
-            if (Math.abs(e.clientY - lineY) < 24) props.onAdd({ hz: Math.round(p.hz), db: Math.round(p.db * 2) / 2 })
+            if (placing || Math.abs(e.clientY - lineY) < 24) props.onAdd({ hz: Math.round(p.hz), db: Math.round(p.db * 2) / 2 })
           }
           end(e)
         }}
@@ -217,20 +231,20 @@ export function EqGraph(props: {
         onDoubleClick={(e) => {
           if ((e.target as Element).closest('button')) return
           // §100: on the phone a double tap doesn't add a filter (too easy to hit while scrolling)
-          if (!isAndroid()) props.onAdd?.({ hz: Math.round(at(e).hz), db: Math.round(at(e).db * 2) / 2 })
+          if (!isAndroid() && !placing) props.onAdd?.({ hz: Math.round(at(e).hz), db: Math.round(at(e).db * 2) / 2 })
         }}
       >
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {dbTicks.filter((db) => db !== 0).map((db) => <line key={db} className="grid" x1="0" x2={W} y1={yOf(db)} y2={yOf(db)} />)}
           {[50, 100, 200, 500, 1000, 2000, 5000, 10000].map((hz) => <line key={hz} className="grid" x1={xOf(hz)} x2={xOf(hz)} y1="0" y2={H} />)}
           <line className="zero" x1="0" x2={W} y1={H / 2} y2={H / 2} />
-          <polygon className="eq-area" points={lines.area} />
-          {lines.device && <polyline className="device" points={lines.device} />}
-          {lines.target && <polyline className="target" points={lines.target} />}
-          {earLines && <polyline className="ear-l" points={earLines.left} />}
-          {earLines && <polyline className="ear-r" points={earLines.right} />}
-          <polyline className={lines.after ? 'eq thin' : 'eq'} points={lines.eq} />
-          {lines.after && <polyline className="after" points={lines.after} />}
+          {!off.has('eq') && <polygon className="eq-area" points={lines.area} />}
+          {lines.device && !off.has('device') && <polyline className="device" points={lines.device} />}
+          {lines.target && !off.has('target') && <polyline className="target" points={lines.target} />}
+          {earLines && !off.has('ear-l') && <polyline className="ear-l" points={earLines.left} />}
+          {earLines && !off.has('ear-r') && <polyline className="ear-r" points={earLines.right} />}
+          {!off.has('eq') && <polyline className={lines.after ? 'eq thin' : 'eq'} points={lines.eq} />}
+          {lines.after && !off.has('after') && <polyline className="after" points={lines.after} />}
           {readHz !== null && <line className={props.toneHz !== null ? 'tone' : 'cursor'} x1={xOf(readHz)} x2={xOf(readHz)} y1="0" y2={H} />}
         </svg>
         {handles.map((h, i) => (
@@ -313,11 +327,12 @@ export function EqGraph(props: {
       </div>
       {!props.compact && (
         <div className="ms-eqg-legend">
-          {lines.device && <span className="device">{props.deviceLabel ?? 'Your device'}</span>}
-          {lines.target && <span className="target">Target</span>}
-          {lines.after && <span className="after">With EQ</span>}
-          <span className="eq">EQ</span>
-          {earLines && <><span className="ear-l">Left</span><span className="ear-r">Right</span></>}
+          {lines.device && key('device', props.deviceLabel ?? 'Your device')}
+          {lines.target && key('target', 'Target')}
+          {lines.after && key('after', 'With EQ')}
+          {key('eq', 'EQ')}
+          {earLines && <>{key('ear-l', 'Left')}{key('ear-r', 'Right')}</>}
+          {props.freeHz && props.onAdd && <button type="button" className={`add${placing ? ' on' : ''}`} aria-pressed={placing} title="Tap anywhere on the graph to add a filter" onClick={() => setAdding(!adding)}>+ Node</button>}
         </div>
       )}
     </div>

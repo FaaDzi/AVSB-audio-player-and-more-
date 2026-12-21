@@ -1,19 +1,19 @@
 // Settings → Local Library & Metadata naming: real track count, folder list, hidden folders (§71.F),
 // background YouTube-rip naming & "Check these" review list (§72.A5/A6), and Review duplicates (§63).
 import { useMemo, useState } from 'react'
-import { Cover, Icon, IconButton } from '../ui'
+import { Cover, Dialog, Icon, IconButton } from '../ui'
 import { useShell } from '../context'
-import { importSongArt, stopBulk, syncLyrics, useBulkStatus, type BulkKind } from '../bulkMeta'
+import { bulkTodo, importSongArt, stopBulk, syncLyrics, useBulkStatus, type BulkKind, type BulkScope } from '../bulkMeta'
 import { host } from '../host'
 import {
-  clearHiddenFolders, duration, folderPath, qualityLabel, unhideFolder, useHiddenFolders, useLibrary, type Track,
+  clearHiddenFolders, duration, folderPath, overlayTracks, qualityLabel, unhideFolder, useHiddenFolders, useLibrary, type Track,
 } from '../library'
 import {
   acceptPossibleMatch, getMatchedTracks, isNamingEnabled, rejectPossibleMatch,
   resetNamingAndRescan, setNamingEnabled, undoTrackDetails, upsertPossibleMatch, useNamingStatus,
 } from '../metadata'
 import {
-  addFolder, android, duplicateGroups, keepSubfolder, lastScanText, refresh, setFolders, subfoldersOf,
+  addFolder, android, duplicateGroups, keepSubfolder, lastScanText, refresh, setFolders, subfoldersOf, triggerMetadataRefresh,
   useLibraryStatus, type LibraryFolder,
 } from '../localLibrary'
 
@@ -201,8 +201,8 @@ function SubfolderList({ folder }: { folder: LibraryFolder }) {
  * §72.A5 & A6 — Background Library Naming Runner & "Check these" review queue.
  * Off by default until switched on; looks up only tracks with missing artist or YouTube-style filenames at 1 req / 1.1s.
  */
-const BULK: Record<BulkKind, { label: string; icon: string; idle: string; start: (t: Track[]) => Promise<void> }> = {
-  art: { label: 'Import song art', icon: 'imagesmode', idle: 'Adds covers to songs without one and replaces covers under 300 px', start: importSongArt },
+const BULK: Record<BulkKind, { label: string; icon: string; idle: string; start: (t: Track[], scope: BulkScope) => Promise<void> }> = {
+  art: { label: 'Import song art', icon: 'imagesmode', idle: 'Adds covers to songs without one', start: importSongArt },
   lyrics: { label: 'Sync lyrics', icon: 'lyrics', idle: 'Fetches lyrics for songs without any, timed ones first', start: syncLyrics },
 }
 
@@ -216,10 +216,62 @@ export function BulkMetaRows() {
   )
 }
 
+/** §139 A10: what a metadata job should go through, asked before it starts. */
+function ScopeDialog({ title, cards, onPick, onClose }: {
+  title: string
+  cards: Record<BulkScope, { count: number; note: string }>
+  onPick: (scope: BulkScope) => void
+  onClose: () => void
+}) {
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <div className="ms-snd-targets ms-scope">
+        {([['missing', "Only what's missing"], ['all', 'Redo all']] as const).map(([scope, label]) => (
+          <button type="button" key={scope} className="ms-snd-target" disabled={!cards[scope].count} onClick={() => { onClose(); onPick(scope) }}>
+            <b>{label}</b>
+            <small>{cards[scope].count} {cards[scope].count === 1 ? 'song' : 'songs'}</small>
+            <small>{cards[scope].note}</small>
+          </button>
+        ))}
+      </div>
+    </Dialog>
+  )
+}
+
+/** Refresh metadata: the files' tags again, then covers and lyrics. */
+export function RefreshMetadataDialog({ onClose }: { onClose: () => void }) {
+  const { showToast } = useShell()
+  const tracks = useLibrary()
+  const run = async (scope: BulkScope) => {
+    try {
+      await triggerMetadataRefresh(scope === 'all')
+    } catch {
+      return showToast("Metadata refresh couldn't start")
+    }
+    // the list as the scan left it, new songs included
+    const fresh = overlayTracks(await refresh().catch(() => []))
+    void importSongArt(fresh, scope)
+    void syncLyrics(fresh, scope)
+  }
+  const missing = useMemo(() => new Set((['art', 'lyrics'] as const).flatMap((k) => bulkTodo(k, tracks, 'missing').map((t) => t.id))).size, [tracks])
+  return (
+    <ScopeDialog
+      title="Refresh metadata"
+      cards={{
+        missing: { count: missing, note: 'Reads new and changed files, then looks for the missing covers and lyrics' },
+        all: { count: tracks.length, note: 'Reads every file again, then looks up covers and lyrics again. What you have stays unless something is found' },
+      }}
+      onPick={(scope) => void run(scope)}
+      onClose={onClose}
+    />
+  )
+}
+
 function BulkRow({ kind }: { kind: BulkKind }) {
   const tracks = useLibrary()
   const st = useBulkStatus(kind)
   const job = BULK[kind]
+  const [asking, setAsking] = useState(false)
   const percent = st.total ? Math.round((st.done / st.total) * 100) : 0
   const sub = st.running
     ? st.waiting || `${st.done} of ${st.total} · ${st.found} found${st.current ? ` · ${st.current}` : ''}`
@@ -236,7 +288,7 @@ function BulkRow({ kind }: { kind: BulkKind }) {
         </span>
         {st.running
           ? <button type="button" className="ms-btn tonal small" onClick={() => stopBulk(kind)}><Icon name="stop" size={18} /> Stop</button>
-          : <button type="button" className="ms-btn tonal small" onClick={() => void job.start(tracks)}><Icon name="play_arrow" size={18} /> Start</button>}
+          : <button type="button" className="ms-btn tonal small" onClick={() => setAsking(true)}><Icon name="play_arrow" size={18} /> Start</button>}
       </div>
       {st.running && (
         <div className="ms-scan-line" role="status" style={{ margin: '0 16px 12px' }}>
@@ -244,6 +296,20 @@ function BulkRow({ kind }: { kind: BulkKind }) {
           <span>{st.done} of {st.total} ({percent}%)</span>
           <i style={{ width: `${percent}%` }} />
         </div>
+      )}
+      {asking && (
+        <ScopeDialog
+          title={job.label}
+          cards={{
+            missing: { count: bulkTodo(kind, tracks, 'missing').length, note: kind === 'art' ? 'Songs without a cover' : 'Songs without lyrics' },
+            all: {
+              count: bulkTodo(kind, tracks, 'all').length,
+              note: kind === 'art' ? 'Looks again for found and small covers. Good covers inside your files stay' : 'Looks again for every song without lyrics in its file. Saved ones stay unless a version is found',
+            },
+          }}
+          onPick={(scope) => void job.start(tracks, scope)}
+          onClose={() => setAsking(false)}
+        />
       )}
     </>
   )

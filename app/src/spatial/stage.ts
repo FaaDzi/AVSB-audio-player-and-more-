@@ -837,6 +837,18 @@ export class SpatialStage implements SpatialStageApi {
   }
 
   /** Loads the pan-split worklet once, builds the "360" graph, then re-applies the mode. */
+  /**
+   * §139 A2: the split worklet moves all sound onto its own thread as it loads, which drops ~0.1 s. With Deep or 360
+   * saved, the first song waits for that here (at most 1.5 s), so the drop falls before any sound. At once otherwise.
+   */
+  async beforeFirstSound(mode: SpatialMode) {
+    if ((mode !== 'deep' && mode !== '360') || this.up) return
+    this.loadUpmix()
+    await Promise.race([this.upModule, new Promise((r) => setTimeout(r, 1500))])
+    // the move itself happens over the next audio blocks (~100 ms each)
+    await new Promise((r) => setTimeout(r, 200))
+  }
+
   private loadUpmix() {
     if (this.upLoading || this.up) return
     this.upLoading = true

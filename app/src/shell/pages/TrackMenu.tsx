@@ -7,6 +7,7 @@ import { savedDetails, undoTrackDetails } from '../metadata'
 import { clearFavorites, isLiked, toggleLike } from '../favorites'
 import { setPlaylistHidden } from '../playlistLink'
 import { logLine } from '../logs'
+import { downloadable, downloadSongs } from '../downloads'
 import { phoneLink } from '../linkClient'
 
 function parentFolderOf(t: Track): string {
@@ -102,7 +103,7 @@ export function useTrackMenu(playlistId?: string) {
             },
           }]
         : []),
-      { label: 'Download', icon: 'download', divider: true, onSelect: () => showToast('Download is here for layout only') },
+      ...(downloadable([t]).length ? [{ label: 'Download', icon: 'download', divider: true, onSelect: () => downloadSongs([t]) }] : []),
       // §80 A: a phone song the PC doesn't have (a "missing song" in a shared playlist) goes into its library
       ...(android && !remotePc && phoneLink?.upload
         ? [{
@@ -125,7 +126,6 @@ export function useTrackMenu(playlistId?: string) {
           showToast(liked ? `"${t.title}" added to Loved` : `"${t.title}" removed from Loved`)
         },
       },
-      { label: 'Add to Wishlist', icon: 'bookmark', onSelect: () => showToast(`"${t.title}" added to Wishlist`) },
       { label: 'Add to playlist', icon: 'playlist_add', divider: true, onSelect: () => setAdding([t]) },
       ...(albumKey(t) ? [{ label: 'Go to Album', icon: 'album', divider: true, onSelect: () => push({ page: 'album', key: albumKey(t) }) }] : []),
       { label: 'Copy track name', icon: 'content_copy', onSelect: () => copy(t.title) },

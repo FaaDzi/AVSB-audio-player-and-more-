@@ -1,6 +1,12 @@
 package com.iemdreambracket.app
 
 import android.content.Context
+import android.webkit.MimeTypeMap
+import android.provider.MediaStore
+import android.os.StatFs
+import android.os.Environment
+import android.content.ContentValues
+import android.content.ContentUris
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
@@ -1563,89 +1569,57 @@ class LinkPlugin : Plugin() {
         }
     }
 
-    /** §73.C4 — Explicitly saves a PC track for offline listening in noBackupFilesDir/link/offline. */
+    /**
+     * §139 A8: keeps a PC song on the phone for good: the original file in Music/AVSB, where the phone's own library
+     * finds it. It stays hidden from other apps (pending) until every byte is there. Answers with the library's id for it.
+     */
     @PluginMethod
-    fun keepOffline(call: PluginCall) {
+    fun download(call: PluginCall) {
         val id = (call.getString("id", "") ?: "").removePrefix("pc_").removePrefix("pc:")
-        if (!Regex("^[A-Za-z0-9_-]{1,64}$").matches(id) || !paired()) {
-            call.reject("Invalid track id")
+        val name = (call.getString("name", "") ?: "").replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f]+"), "-").trim().takeLast(160)
+        if (!Regex("^[A-Za-z0-9_-]{1,64}$").matches(id) || name.isEmpty()) {
+            call.reject("Invalid song")
+            return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            call.reject("downloads need Android 10 or newer")
             return
         }
         scope.launch {
-            val dest = File(offlineDir(), id)
-            if (dest.exists()) {
-                call.resolve(JSObject().put("ok", true).put("id", id))
-                return@launch
-            }
-            val part = File(offlineDir(), "$id.part")
-            runCatching {
-                val lanStream = openLanSongStream(id, false, null, "$id-offline-dl")
-                if (lanStream != null) {
-                    lanStream.stream.use { input ->
-                        FileOutputStream(part, false).use { out ->
-                            input.copyTo(out, 65536)
-                        }
-                    }
-                    if (lanStream.contentLength > 0L && part.length() != lanStream.contentLength) {
-                        error("incomplete")
-                    }
-                    part.renameTo(dest)
-                } else {
-                    withConnection { c ->
-                        val bi = c.openBi()
-                        bi.send().writeAll((JSONObject().put("op", "song").put("id", id).put("from", 0).toString() + "\n").toByteArray())
-                        bi.send().finish()
-                        val headerBuf = ByteArrayOutputStream(512)
-                        var nl = -1
-                        var headAll = ByteArray(0)
-                        while (true) {
-                            val got = bi.recv().read(CHUNK.toUInt())
-                            if (got.isEmpty()) error("no answer")
-                            val before = headerBuf.size()
-                            headerBuf.write(got)
-                            val rel = got.indexOf('\n'.code.toByte())
-                            if (rel >= 0) {
-                                nl = before + rel
-                                headAll = headerBuf.toByteArray()
-                                break
-                            }
-                            if (headerBuf.size() > 64 * 1024) error("header too large")
-                        }
-                        val head = JSONObject(String(headAll, 0, nl, Charsets.UTF_8))
-                        if (head.optBoolean("unpaired", false) || isUnpairedReason(head.optString("error", ""))) {
-                            onPcMasterDisconnect()
-                            error("removed")
-                        }
-                        if (!head.optBoolean("ok")) error(head.optString("error"))
-                        FileOutputStream(part, false).use { out ->
-                            out.write(headAll, nl + 1, headAll.size - nl - 1)
-                            while (true) {
-                                val got = bi.recv().read(CHUNK.toUInt())
-                                if (got.isEmpty()) break
-                                out.write(got)
-                            }
-                        }
-                        if (part.length() != head.optLong("size")) error("incomplete")
-                        part.renameTo(dest)
-                    }
-                }
-                tracks = markOfflineFlags(tracks)
-                saveTracksMetadata(tracks, libraryVersion)
-                ShellHostPlugin.get()?.linkChanged()
-                notifyListeners("changed", JSObject())
-                call.resolve(JSObject().put("ok", true).put("id", id))
-            }.onFailure {
-                part.delete()
-                call.resolve(JSObject().put("ok", false).put("error", it.message ?: "download failed"))
-            }
+            runCatching { saveToMusic(id, name) }
+                .onSuccess { call.resolve(JSObject().put("id", "a$it")) }
+                .onFailure { call.reject(it.message ?: "download failed") }
         }
     }
 
-    @PluginMethod
-    fun removeOffline(call: PluginCall) {
-        val id = (call.getString("id", "") ?: "").removePrefix("pc_").removePrefix("pc:")
-        val removed = removeCachedTrack(id)
-        call.resolve(JSObject().put("ok", removed))
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private fun saveToMusic(id: String, name: String): Long {
+        val song = openSongStream(id, stopOthers = false) ?: error("the PC can't be reached")
+        song.stream.use { input ->
+            val size = song.contentLength
+            val room = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
+            if (size > 0 && room < size + 200L * 1024 * 1024) error("not enough space on this phone")
+            val ext = name.substringAfterLast('.', "").lowercase()
+            val resolver = context.contentResolver
+            val row = resolver.insert(
+                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                ContentValues().apply {
+                    put(MediaStore.Audio.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/AVSB/")
+                    put(MediaStore.Audio.Media.MIME_TYPE, MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.takeIf { it.startsWith("audio/") } ?: "audio/$ext")
+                    put(MediaStore.Audio.Media.IS_PENDING, 1)
+                },
+            ) ?: error("Android didn't allow the file")
+            try {
+                val got = (resolver.openOutputStream(row) ?: error("the file couldn't be opened")).use { input.copyTo(it, 65536) }
+                if (got == 0L || (size > 0 && got != size)) error("the download was cut off")
+                resolver.update(row, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+            } catch (e: Throwable) {
+                runCatching { resolver.delete(row, null, null) }
+                throw e
+            }
+            return ContentUris.parseId(row)
+        }
     }
 
     /** Pairs from the PC's QR / iemdream://pair link. Resolves after the PC's owner answers. */

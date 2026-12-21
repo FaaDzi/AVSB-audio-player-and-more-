@@ -12,11 +12,11 @@ vi.mock('./metadata', () => ({
   lookUp: vi.fn(),
   nameOne: vi.fn(async () => {}),
   needsNaming: () => false,
-  savedDetails: () => null,
+  savedDetails: (id: string) => (id === 'found' ? { from: { cover: 'deezer' } } : null),
   saveDetails: vi.fn(),
 }))
 vi.mock('./onlineLyrics', () => ({
-  savedOnlineLyrics: () => null,
+  savedOnlineLyrics: (id: string) => (id === 'found' ? 'la la' : null),
   // the namer finishes once the clean song has been searched
   searchOnline: vi.fn(async (t: Track) => { searched.push([t.title, naming.running]); naming.running = false; return null }),
 }))
@@ -42,5 +42,21 @@ describe('syncLyrics lanes', () => {
     const rip = song('b', 'Rip Song (Official Video)', 'Some Artist')
     await syncLyrics([rip, clean])
     expect(searched).toEqual([['Clean Song', true], ['Rip Song (Official Video)', false]])
+  })
+})
+
+describe('what a job goes through (§139 A10)', () => {
+  it('missing takes only songs without; all takes every song but keeps lyrics from the file', async () => {
+    const { bulkTodo } = await import('./bulkMeta')
+    const none = song('none', 'N', 'A')
+    const pc = { ...song('pc_1', 'P', 'A'), path: 'pc:1' } as Track
+    const found = song('found', 'F', 'A')
+    const own = { ...song('own', 'O', 'A'), cover: 'c', lyrics: true } as Track
+    const all = [none, pc, found, own]
+    const ids = (k: 'art' | 'lyrics', scope: 'missing' | 'all') => bulkTodo(k, all, scope).map((t) => t.id)
+    expect(ids('art', 'missing')).toEqual(['none', 'pc_1'])
+    expect(ids('lyrics', 'missing')).toEqual(['none', 'pc_1'])
+    expect(ids('art', 'all')).toHaveLength(4)
+    expect(ids('lyrics', 'all')).toEqual(['none', 'pc_1', 'found'])
   })
 })

@@ -69,6 +69,14 @@ export function removeOwned(id: string) {
   save({ ...g, owned, active: g.active === id ? owned[0]?.id ?? null : g.active })
 }
 
+let automatic = false
+/** True while the app itself changes the device (the output changed), so it isn't remembered as your pick. */
+export const isAutomatic = () => automatic
+export function setActiveByItself(id: string | null) {
+  automatic = true
+  try { setActive(id) } finally { automatic = false }
+}
+
 export function setActive(id: string | null) {
   const g = getGear()
   const owned = id && !g.owned.some((d) => d.id === id) ? [...g.owned, { id }] : g.owned

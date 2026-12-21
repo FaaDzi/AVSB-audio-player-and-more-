@@ -10,8 +10,8 @@ import { loadDeviceTable } from '../../fit/detect'
 import type { ToastItem } from '../context'
 import { loadDatabase } from '../database/catalog'
 import { getSetting, setSetting, subscribeSettings } from '../settings/store'
-import { getGear, setActive } from './gear'
-import { gearName } from './phoneSpeaker'
+import { getGear, isAutomatic, setActive, setActiveByItself } from './gear'
+import { gearName, isPhoneSpeaker } from './phoneSpeaker'
 import { isSpeakerDevice } from './gearProfiles'
 
 /** Outputs Windows (and its drivers) name as speakers or a screen: onboard codecs, HDMI/DP audio, S/PDIF, monitors. */
@@ -79,11 +79,13 @@ export function useOutputFollow(toast: (t: ToastItem) => void) {
       if (adapter) return
       const gear = getGear()
       const owned = gear.owned.map((x) => x.id)
-      const remembered = readMap()[outputKey(`bt:${name}`)]
+      // §139 A13: before 1.1.6-preview.7 the switch to the phone speaker, as earbuds dropped, was remembered as theirs
+      const saved = readMap()[outputKey(`bt:${name}`)]
+      const remembered = isPhoneSpeaker(saved) ? undefined : saved
       const id = remembered && owned.includes(remembered) ? remembered : savedByBtName(name, owned.map((x) => ({ id: x, name: db?.catalog.byId.get(x)?.name ?? '' })))
       if (!id || id === gear.active) return
       const before = gear.active
-      setActive(id)
+      setActiveByItself(id)
       toast({ message: `${name}: ${gearName(id, db?.catalog.byId.get(id)?.name)}`, action: { label: 'Undo', onClick: () => setActive(before) } })
     }, () => {})
     look()
@@ -94,7 +96,7 @@ export function useOutputFollow(toast: (t: ToastItem) => void) {
       const a = getGear().active
       if (a === lastActive) return
       lastActive = a
-      if (a && current.current) setSetting('gearbyoutput', JSON.stringify({ ...readMap(), [outputKey(current.current)]: a }))
+      if (a && !isAutomatic() && current.current) setSetting('gearbyoutput', JSON.stringify({ ...readMap(), [outputKey(current.current)]: a }))
     })
     return () => { live = false; void sub.then((x) => x.remove()); unsub() }
   }, [toast])
@@ -117,7 +119,7 @@ export function useOutputFollow(toast: (t: ToastItem) => void) {
       const before = gear.active
       const label = o.label.replace(/^Default - /i, '')
       if (d.kind === 'switch') {
-        setActive(d.id)
+        setActiveByItself(d.id)
         toast({ message: `${label}: ${await name(d.id)}`, action: { label: 'Undo', onClick: () => setActive(before) } })
       } else {
         const id = d.id
@@ -132,7 +134,7 @@ export function useOutputFollow(toast: (t: ToastItem) => void) {
       const a = getGear().active
       if (a === lastActive) return
       lastActive = a
-      if (a && current.current) setSetting('gearbyoutput', JSON.stringify({ ...readMap(), [outputKey(current.current)]: a }))
+      if (a && !isAutomatic() && current.current) setSetting('gearbyoutput', JSON.stringify({ ...readMap(), [outputKey(current.current)]: a }))
     })
     return () => { live = false; off(); unsub() }
   }, [toast])

@@ -13,6 +13,8 @@
 .ms-snd-targets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .ms-snd-target { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 16px; background: var(--page); text-align: left; color: var(--text-strong); border: 2px solid transparent; }
 .ms-snd-target.on { border-color: var(--accent); }
+.ms-snd-target:disabled { opacity: 0.45; }
+.ms-scope { padding-bottom: 20px; }
 .ms-snd-target small { color: var(--text-dim); }
 .ms-snd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 /* Spatial & Crossfeed (§78 D): same surface as the EQ card */

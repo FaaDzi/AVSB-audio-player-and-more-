@@ -143,15 +143,13 @@ export function useMetaBanner(): MetaBannerState {
 }
 
 /** Slides down the information banner ("Metadata is being refreshed…") and pulls back when finished (§72). */
-export async function triggerMetadataRefresh() {
+export async function triggerMetadataRefresh(full = false) {
   setMetaBannerState('refreshing')
   try {
-    await scan(false)
-    let checks = 0
-    while (status.scanning && checks < 30) {
-      await new Promise((r) => setTimeout(r, 400))
-      checks++
-    }
+    await scan(full)
+    // a full scan reads every file again: minutes on a big library
+    const giveUp = Date.now() + 15 * 60_000
+    while (status.scanning && Date.now() < giveUp) await new Promise((r) => setTimeout(r, 400))
     setMetaBannerState('done')
     setTimeout(() => {
       setMetaBannerState(null)

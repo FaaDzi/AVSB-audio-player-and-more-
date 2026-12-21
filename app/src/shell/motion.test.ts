@@ -45,10 +45,10 @@ describe('seek wave (§95)', () => {
     for (let x = 0; x < 300; x += 7) expect(humpAt(x, 100, 13)).toBeGreaterThanOrEqual(0)
     expect(humpAt(40, 100, 13)).toBeCloseTo(humpAt(140, 100, 13), 9)
   })
-  it('fade to nothing at both ends of the played part', () => {
-    expect(edgeFade(0, 0, 200)).toBe(0)
-    expect(edgeFade(200, 0, 200)).toBe(0)
-    expect(edgeFade(100, 0, 200)).toBe(1)
+  it('start at the bar\'s own edge and fade to nothing before the handle', () => {
+    expect(edgeFade(0, 200)).toBe(1)
+    expect(edgeFade(200, 200)).toBe(0)
+    expect(edgeFade(100, 200)).toBe(1)
   })
   it('follow the level against the song average, rising fast and falling slowly, never flat', () => {
     const s = { mean: -18, amount: 0.5 }

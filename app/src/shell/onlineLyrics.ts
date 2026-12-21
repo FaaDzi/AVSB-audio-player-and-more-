@@ -47,11 +47,16 @@ const rankedKey = (id: string) => `shell.lyrics.ranked.${id}`
 export const lyricsRanked = (id: string) => { try { return localStorage.getItem(rankedKey(id)) === '1' } catch { return true } }
 
 /** Keeps this version for the song ("Try another version", or the search's own pick). */
-export function saveOnlineLyrics(id: string, text: string) {
+export function saveOnlineLyrics(id: string, text: string): boolean {
   try {
     localStorage.setItem(savedKey(id), text)
     localStorage.setItem(rankedKey(id), '1')
-  } catch { /* storage full: still shown this session */ }
+    return true
+  } catch {
+    // still shown this session
+    logLine('WARN', 'Lyrics', 'The lyrics storage is full: these were not saved')
+    return false
+  }
 }
 
 /** A per-song timing nudge in seconds, on top of the global Lyrics timing setting. Positive shows lyrics later. */
@@ -62,6 +67,24 @@ export function setSongLyricsOffset(id: string, seconds: number) {
     if (Math.abs(seconds) < 0.01) localStorage.removeItem(offsetKey(id))
     else localStorage.setItem(offsetKey(id), seconds.toFixed(2))
   } catch { /* not kept */ }
+}
+
+const LYRICS_KEY = /^shell\.lyrics\.(?!ranked\.|offset\.)(.+)$/
+/** Every song's saved lyrics, for Settings → Storage & Cache. `size` is in characters. */
+export function savedLyricsList(): { id: string; size: number; timed: boolean }[] {
+  try {
+    return Object.keys(localStorage).flatMap((key) => {
+      const id = LYRICS_KEY.exec(key)?.[1]
+      const text = id && localStorage.getItem(key)
+      return id && text ? [{ id, size: text.length, timed: /\[\d{1,3}:\d{2}/.test(text) }] : []
+    })
+  } catch {
+    return []
+  }
+}
+/** Forgets a song's saved lyrics, with their version mark and timing. */
+export function deleteSavedLyrics(id: string) {
+  for (const key of [savedKey(id), rankedKey(id), offsetKey(id)]) try { localStorage.removeItem(key) } catch { /* nothing kept */ }
 }
 
 /** A word the site blanked out entirely ("****"): nothing left to restore it from. */

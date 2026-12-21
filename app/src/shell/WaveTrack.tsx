@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { easeInOutCubic } from './motion'
 import { engineAnalyser, isDirectOutput } from './engine'
 import { getSetting } from './settings/store'
+import { isAndroid } from '../platform'
 
 /**
  * §95: the seek track's played part, after Samsung's media player (One UI 8): a solid bar with two soft, see-through
@@ -30,10 +31,10 @@ export const WAVE = {
   ],
   /** §99: under the play / previous / next buttons (the PC bar) the swell eases down to this share, softly. */
   calm: 0.35, calmEdge: 56,
-  /** Humps fade in over this much at the start and before the handle. */
+  /** Humps fade out over this much before the handle; at the start they begin at the bar's own edge (§139). */
   fade: 28,
-  /** §124: the whole loop (handle and wave) runs at 45 a second: each pass makes the page composite a frame. */
-  rampMs: 400, tickMs: 1000 / 45,
+  /** §124: the whole loop (handle and wave) runs at 45 a second, 30 on the phone: each pass composites a frame. */
+  rampMs: 400, tickMs: 1000 / (isAndroid() ? 30 : 45),
   /** The position arrives twice a second (engine.ts); in between, the bar's end and the handle glide over this long. */
   glideMs: 550,
   /** With the song's length known, they run at the song's own speed; a report that differs is eased in over this. */
@@ -83,9 +84,9 @@ export function calmAt(x: number, from: number, to: number): number {
   return WAVE.calm + (1 - WAVE.calm) * t * t * (3 - 2 * t)
 }
 
-/** Fades the humps to nothing over `WAVE.fade` px at both ends of the played part. */
-export function edgeFade(x: number, start: number, end: number): number {
-  const t = Math.min(x - start, end - x) / WAVE.fade
+/** Fades the humps to nothing over the last `WAVE.fade` px of the played part, before the handle. */
+export function edgeFade(x: number, end: number): number {
+  const t = (end - x) / WAVE.fade
   return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)
 }
 
@@ -213,7 +214,7 @@ export function WaveTrack({ share, moving, compact = false, seconds = 0 }: { sha
     // the handle's own size from the stylesheet, read once (the bounce sets height and top inline)
     const handleBox = { height: handle?.offsetHeight ?? 0, top: handle?.offsetTop ?? 0 }
 
-    // §124: the handle moves with the wave, 45 times a second; on every display frame (120 Hz) the page cost ~1 core
+    // §124: the handle moves with the wave (`tickMs`); on every display frame (120 Hz) the page cost ~1 core
     const placeHandle = (now: number) => {
       const shown = s.shownAt(now)
       if (handle) {
@@ -284,7 +285,7 @@ export function WaveTrack({ share, moving, compact = false, seconds = 0 }: { sha
         ctx.globalAlpha = layer.alpha
         ctx.beginPath()
         ctx.moveTo(start, top)
-        for (let x = start; x <= end; x += 3) ctx.lineTo(x, top - lift * humpAt(x, length, shifts[k]) * edgeFade(x, start, end) * calmAt(x, calm.from, calm.to))
+        for (let x = start; x <= end; x += 3) ctx.lineTo(x, top - lift * humpAt(x, length, shifts[k]) * edgeFade(x, end) * calmAt(x, calm.from, calm.to))
         ctx.lineTo(end, top)
         ctx.closePath()
         ctx.fill()
@@ -299,7 +300,7 @@ export function WaveTrack({ share, moving, compact = false, seconds = 0 }: { sha
         last = 0
         return
       }
-      // §124: 45 a second on a fixed clock, so 60 Hz and 120 Hz screens both average 45
+      // §124: on a fixed clock, so 60 Hz and 120 Hz screens both average the same rate
       if (lastTick && now - lastTick < WAVE.tickMs - 1) {
         frame = requestAnimationFrame(tick)
         return

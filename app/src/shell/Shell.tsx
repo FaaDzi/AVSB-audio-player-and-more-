@@ -38,6 +38,7 @@ import { canPlay, coverUrl, overlayTracks, feedRegisteredNamingSink, setCuratedS
 import { localEdit, usePlaylistLink } from './playlistLink'
 import { useEqLink } from './eqLink'
 import { useOutputFollow } from './sound/outputGear'
+import { startDownloads } from './downloads'
 import { useSystemEq, useSystemEqOwnPlayback } from './sound/systemEq'
 import { dismissNowPlaying, moveToBackground, onMediaControls, setMediaActive, setNowPlaying as showOnLockScreen } from '../platform'
 
@@ -197,6 +198,7 @@ export function Shell() {
   usePlaylistLink(data, savePlaylists)
   useEqLink(setToast)
   useOutputFollow(setToast)
+  useEffect(() => startDownloads((message) => setToast({ message })), [])
   useSystemEq(setToast)
   useSystemEqOwnPlayback(playing)
 

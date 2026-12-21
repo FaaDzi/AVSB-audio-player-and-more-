@@ -533,7 +533,7 @@
   color: var(--text-dim);
   opacity: var(--eqg-fade, 1);
 }
-.ms-eqg-legend span::before {
+.ms-eqg-legend button::before {
   content: "";
   display: inline-block;
   width: 16px;
@@ -541,6 +541,33 @@
   margin-right: 6px;
   vertical-align: middle;
   border-top: 3px solid var(--text-dim);
+}
+/* each name shows or hides its line; "+ Node" switches tap-anywhere on */
+.ms-eqg-legend button {
+  min-height: 32px;
+  padding: 0;
+  color: inherit;
+}
+.ms-eqg-legend button.off {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.ms-eqg-legend .add {
+  margin-left: auto;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: var(--chip);
+  color: var(--text-strong);
+}
+.ms-eqg-legend .add::before {
+  display: none;
+}
+.ms-eqg-legend .add.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.ms-eqg.placing .ms-eqg-plot {
+  cursor: crosshair;
 }
 .ms-eqg-legend .target::before {
   border-top: 3px dashed #e09f24;
@@ -1333,7 +1360,7 @@
     overflow: hidden;
   }
   .ms-window.phone .ms-eq-hero .ms-eqg-legend {
-    max-height: calc(var(--eqg-fade, 1) * 48px);
+    max-height: calc(var(--eqg-fade, 1) * 108px);
     margin-top: calc(16px + var(--eqg-fade, 1) * 8px);
     overflow: hidden;
   }

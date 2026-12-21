@@ -194,9 +194,7 @@ export const PAGE_GROUPS: Page[][] = [
         },
         { title: 'Color', rows: [toggle('outlines', 'Outlines', 'Show thin edges around the see-through panels. Turning this off keeps the blur.', 'rounded_corner', true, undefined, { when: { id: 'style', is: 'Game show' } }), toggle('dynamic', 'Dynamic Color', 'Use colors from your wallpaper', 'wallpaper', true), { kind: 'swatches', label: 'Color', when: { id: 'dynamic', is: false } }] },
         { title: 'Theme', when: { id: 'style', is: 'Material' }, rows: [seg('theme', 'Theme', [{ label: 'System', icon: 'brightness_auto' }, { label: 'Light', icon: 'light_mode' }, { label: 'Dark', icon: 'dark_mode' }], 'System', { hideLabel: true }), toggle('amoled', 'AMOLED Dark', 'Pure black background', 'brightness_2', false, undefined, { disabledWhen: { id: '__dark', is: false } })] },
-        { rows: [toggle('sysfont', 'Use system font', 'Use your device\'s default typeface for app text.', 'font_download'), toggle('hero', 'Hero animations', 'Fly covers between screens, e.g. when opening the player', 'animation', true), toggle('reducemotion', 'Reduce motion', 'Skip the tournament bursts, slams and drifting colours. Windows\' own animation setting doesn\'t turn these off.', 'motion_photos_off', false), { kind: 'font', label: 'Custom font', sub: 'Import a TTF or OTF file (up to 10 MB). Overrides the theme and system font.', icon: 'format_size' }, toggle('blur', 'Always use blur effects', 'Enable the navigation bar blur even on devices where it is off by default. May cost performance.', 'blur_on')] },
-        { title: 'Language', rows: [choice('language', 'App Language', ['System default', 'English'], 'English', 'language')] },
-        { title: 'Layout', rows: [seg('historyview', 'History View', [{ label: 'List', icon: 'view_list' }, { label: 'Grid', icon: 'grid_view' }], 'List')] },
+        { rows: [toggle('sysfont', 'Use system font', 'Use your device\'s default typeface for app text.', 'font_download'), toggle('reducemotion', 'Reduce motion', 'Skip the tournament bursts, slams and drifting colours. Windows\' own animation setting doesn\'t turn these off.', 'motion_photos_off', false), { kind: 'font', label: 'Custom font', sub: 'Import a TTF or OTF file (up to 10 MB). Overrides the theme and system font.', icon: 'format_size' }, toggle('blur', 'Always use blur effects', 'Enable the navigation bar blur even on devices where it is off by default. May cost performance.', 'blur_on')] },
       ],
     },
     {
@@ -276,8 +274,6 @@ export const PAGE_GROUPS: Page[][] = [
     {
       id: 'library', title: 'Local Library', icon: 'library_music', sections: [
         { block: 'library-count', rows: [
-          choice('defaultview', 'Default view', ['Last used', 'Songs', 'Albums', 'Singles', 'Artists', 'Playlists', 'Folders'], 'Last used', 'grid_view'),
-          choice('qualityshown', 'Audio quality', ['File format', 'Bit Depth', 'Bit Depth & Sample Rate', 'Bit Depth & Bitrate', 'Bitrate'], 'Bit Depth & Sample Rate', 'graphic_eq'),
         ] },
         { title: 'Folders', block: 'library-folders', rows: [] },
         { title: 'Scan Settings', rows: [
@@ -295,14 +291,9 @@ export const PAGE_GROUPS: Page[][] = [
     ...(ONPHONE ? [{
       id: 'offline', title: 'Saved & Offline Songs', icon: 'folder', sections: [
         { title: 'PC to Phone Storage', rows: [
-          nav('Save Location on Device', 'Music/AVSB', 'folder'),
-          toggle('autocache', 'Auto-save liked songs from PC', 'Keep offline copy of songs you like when connected to PC', 'favorite', false),
-          choice('streamqual', 'Stream Quality', ['Original / Lossless', 'High (320 kbps)', 'Data Saver'], 'Original / Lossless', 'high_quality'),
+          toggle('autocache', 'Auto-save liked songs from PC', 'Songs you like are downloaded to Music/AVSB on Wi-Fi, in their original quality', 'favorite', false),
         ] },
-        { title: 'Offline Storage', rows: [
-          action('Clear saved PC songs', 'Free up device storage', 'delete_sweep'),
-        ] },
-        { rows: [], card: { icon: 'info', title: 'Offline PC Streaming', text: 'Songs you stream or save from your PC are kept on your device for offline listening. When away from your PC, saved tracks play instantly from local storage.' } },
+        { rows: [], card: { icon: 'info', title: 'Offline PC Streaming', text: 'Download is in a song\'s menu and on albums and playlists. Downloaded songs are saved in Music/AVSB with their cover and lyrics, and play without the PC.' } },
       ],
     }] : []),
     {
@@ -342,7 +333,6 @@ export const PAGE_GROUPS: Page[][] = [
             }),
           ],
         },
-        { title: 'Debug', rows: [toggle('detailedlog', 'Detailed Logging', 'Enable for bug reports', 'bug_report')] },
       ],
     },
     { id: 'shortcuts', title: 'Keyboard Shortcuts', icon: 'keyboard', custom: 'shortcuts' },
@@ -352,10 +342,7 @@ export const PAGE_GROUPS: Page[][] = [
         { title: 'Create backup', rows: [
           nav('Settings only', undefined, 'settings'),
           toggle('bksettings', 'App settings', 'Includes your profile name and photo', 'settings', true),
-          toggle('bkhistory', 'Download history', undefined, 'history', true),
-          toggle('bkcollections', 'Library collections', 'Liked tracks, wishlist, favorite artists, playlists and playlist covers.', 'library_music', true),
-          toggle('bkext', 'Extensions and their settings', undefined, 'extension', true),
-          toggle('bkcreds', 'Include extension credentials', 'Tokens and API keys from extensions will be saved into the backup file. Keep the file private. When off, you re-enter them after restoring.', 'vpn_key'),
+          toggle('bkcollections', 'Library collections', 'Liked tracks, favorite artists, playlists and playlist covers.', 'library_music', true),
           action('Create backup file', 'Save the selected categories to a backup file. Audio files are not included.', 'ios_share'),
         ] },
         { title: 'Restore backup', rows: [action('Choose backup file', 'Pick a backup file to restore your data. This replaces the current settings, history and library on this device.', 'settings_backup_restore')] },

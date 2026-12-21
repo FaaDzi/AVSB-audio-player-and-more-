@@ -6,7 +6,7 @@ import { AudioRoute, onPhoneSpeaker } from '../../audio/speakerGuard'
 import { isAndroid } from '../../platform'
 import { interpLog, smoothLog } from '../../audio/filter'
 import { getSetting, setSetting } from '../settings/store'
-import { getGear, setActive } from './gear'
+import { getGear, setActive, setActiveByItself } from './gear'
 
 export type SpeakerKind = 'both' | 'top' | 'bottom'
 export const SPEAKER_KINDS: [SpeakerKind, string][] = [['both', 'Top and bottom'], ['top', 'Top only'], ['bottom', 'Bottom only']]
@@ -39,7 +39,7 @@ function follow(speaker: boolean) {
   const next = gearForRoute(speaker, getGear().active, before, getSpeakerKind())
   if (!next) return
   setSetting('gear.beforespeaker', next.before ?? '')
-  setActive(next.active)
+  setActiveByItself(next.active)
 }
 
 let started = false

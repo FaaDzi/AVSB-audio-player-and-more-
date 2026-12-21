@@ -12,7 +12,7 @@ import { gearName, isPhoneSpeaker } from './phoneSpeaker'
 
 let cachedDb: Database | null = null
 
-function useCatalogDb(loadImmediately = false) {
+export function useCatalogDb(loadImmediately = false) {
   const [db, setDb] = useState<Database | null>(cachedDb)
   useEffect(() => {
     if (!loadImmediately || db) return

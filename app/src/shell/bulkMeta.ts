@@ -1,6 +1,5 @@
 // §87: song art and lyrics for the whole library, in the background, with progress and Stop. Both only fill what's
-// missing (art also replaces covers under 300 px), skip songs the PC stream only knows by id, and wait for Wi-Fi on the
-// phone. YouTube rips wait until the background namer has looked them up; one it couldn't name is tried once with
+// missing unless asked to redo all (§139 A10), include the PC's songs on the phone, and wait for Wi-Fi there. YouTube rips wait until the background namer has looked them up; one it couldn't name is tried once with
 // its cleaned-up title.
 import { useSyncExternalStore } from 'react'
 import { albumOwner, cleanRipTitle, coverUrl, isPcTrack, type Track } from './library'
@@ -33,12 +32,10 @@ export const LYRICS_GAP_MS = 500
 
 /** Covers smaller than this (shortest side, px) are replaced when a bigger one is found. */
 export const SMALL_COVER = 300
-const RECHECK_MS = 14 * 86_400_000
 // lyrics marks moved to a new key: a test run on 2026-11-19 marked songs whose lookups had failed (HTTP 429)
 const checkedKey = (k: BulkKind, id: string) => `shell.bulk.${k === 'lyrics' ? 'lyrics2' : k}.${id}`
-const checkedRecently = (k: BulkKind, id: string) => {
-  try { return Date.now() - Number(localStorage.getItem(checkedKey(k, id)) ?? 0) < RECHECK_MS } catch { return false }
-}
+/** When a lookup last had an answer for this song, 0 = never. */
+const checkedAt = (k: BulkKind, id: string) => { try { return Number(localStorage.getItem(checkedKey(k, id)) ?? 0) } catch { return 0 } }
 const markChecked = (k: BulkKind, id: string) => { try { localStorage.setItem(checkedKey(k, id), String(Date.now())) } catch { /* full */ } }
 
 // §90 B: a native timer on the phone, so a hidden page's throttling doesn't slow the job
@@ -47,6 +44,8 @@ const sleep = waitMs
 
 /** A rip the namer hasn't looked at yet: its title isn't trustworthy enough to search with. */
 export function waitsForName(t: Track): boolean {
+  // the PC names its own songs; here they're only searched with a cleaned-up title
+  if (isPcTrack(t)) return false
   const saved = savedDetails(t.id)
   if (saved?.confirmedMatch || saved?.notFoundOnline) return false
   const title = t.originalTitle ?? t.title
@@ -56,7 +55,7 @@ export function waitsForName(t: Track): boolean {
 /** The cleaned-up title for a rip the namer couldn't find; the song itself otherwise. */
 function searchable(t: Track): Track {
   const title = t.originalTitle ?? t.title
-  return savedDetails(t.id)?.notFoundOnline && cleanRipTitle(title) !== title ? { ...t, title: cleanRipTitle(title) } : t
+  return (isPcTrack(t) || savedDetails(t.id)?.notFoundOnline) && cleanRipTitle(title) !== title ? { ...t, title: cleanRipTitle(title) } : t
 }
 
 export function imageSide(src: string): Promise<number> {
@@ -102,8 +101,8 @@ async function run(k: BulkKind, tracks: Track[], step: (t: Track) => Promise<boo
   set(k, { ...IDLE, running: true, total: tracks.length })
   if (!tracks.length) {
     // §100: said on the row too, so a job with nothing to do doesn't look like it never ran
-    set(k, { running: false, note: 'Every song was checked in the last 2 weeks' })
-    logLine('INFO', 'Details', `${k === 'art' ? 'Import song art' : 'Sync lyrics'}: nothing to check (every song was checked in the last 2 weeks)`)
+    set(k, { running: false, note: 'Nothing is missing' })
+    logLine('INFO', 'Details', `${k === 'art' ? 'Import song art' : 'Sync lyrics'}: nothing is missing`)
     return
   }
   const stopped = new Promise<'stop'>((done) => { stopSignal[k] = () => done('stop') })
@@ -136,7 +135,7 @@ async function run(k: BulkKind, tracks: Track[], step: (t: Track) => Promise<boo
           break
         } catch (e) {
           // a site asking us to slow down (429, MusicBrainz 503): wait and try the same song again; any other failure isn't marked
-          // checked, so the next run asks again instead of skipping the song for 2 weeks
+          // checked, so the next run asks for that song first
           if (isRateLimited(e) && tries++ < 3 && !stopAsked[k]) {
             // the site's own Retry-After when it gives one (LRCLIB does), a minute otherwise
             const after = Number(/retry after (\d+)/.exec(String(e))?.[1] ?? 60)
@@ -170,16 +169,29 @@ async function run(k: BulkKind, tracks: Track[], step: (t: Track) => Promise<boo
 /** Albums asked once per run: the songs of one album share the answer. */
 const albumKey = (t: Track) => (t.album ? `${albumOwner(t).toLowerCase()}|${t.album.toLowerCase()}` : '')
 
-export async function importSongArt(library: Track[]) {
+export type BulkScope = 'missing' | 'all'
+
+/**
+ * The songs a job would go through. Missing: no cover / no lyrics. All: covers found online, missing or small are looked
+ * up again (a good cover inside the file stays), and lyrics for every song without its own. Never-asked songs go first.
+ */
+export function bulkTodo(k: BulkKind, library: Track[], scope: BulkScope): Track[] {
+  const missing = (t: Track) => (k === 'art' ? !t.cover && !savedDetails(t.id)?.from.cover : !t.lyrics && !savedOnlineLyrics(t.id))
+  return library
+    .filter((t) => (scope === 'missing' ? missing(t) : k === 'art' || !t.lyrics))
+    .sort((a, b) => checkedAt(k, a.id) - checkedAt(k, b.id))
+}
+
+export async function importSongArt(library: Track[], scope: BulkScope = 'missing') {
   // the album's lookup itself is shared, so songs of one album running side by side ask once
   const albums = new Map<string, Promise<Lookup>>()
   // each song's own cover is measured as the job reaches it, so progress shows from the first second (measuring
   // the whole library first left the row silent for minutes)
-  const todo = library.filter((t) => !isPcTrack(t) && !checkedRecently('art', t.id))
+  const todo = bulkTodo('art', library, scope)
   const rips = new Set(todo.filter(waitsForName))
   await run('art', [...todo.filter((t) => !rips.has(t)), ...rips], async (t) => {
     const had = t.cover ? await imageSide(coverUrl(t.cover)) : 0
-    if (had >= SMALL_COVER) return false
+    if (had >= SMALL_COVER && !savedDetails(t.id)?.from.cover) return false
     // a rip goes through the namer first; that lookup brings a cover (and a genre) with it when the song had none.
     // While the namer runs it has that song in its own lane, so art only looks for the cover.
     if (waitsForName(t) || (needsNaming(t) && !isNamingRunning())) {
@@ -221,9 +233,8 @@ export async function importSongArt(library: Track[]) {
   }, true, 3)
 }
 
-export async function syncLyrics(library: Track[]) {
-  const wanted = (t: Track) => !isPcTrack(t) && !t.lyrics && !savedOnlineLyrics(t.id) && !checkedRecently('lyrics', t.id)
-  const todo = library.filter(wanted)
+export async function syncLyrics(library: Track[], scope: BulkScope = 'missing') {
+  const todo = bulkTodo('lyrics', library, scope)
   // songs with a clear name go first; a rip is named first and searched by the name found (or its cleaned title)
   const rips = new Set(todo.filter(waitsForName))
   await run('lyrics', [...todo.filter((t) => !rips.has(t)), ...rips], async (t) => {

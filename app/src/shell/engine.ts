@@ -1,3 +1,4 @@
+import { downloadedAs } from './downloadPairs'
 import { useSyncExternalStore } from 'react'
 import { GalleryPlayer, type StreamSong } from '../audio/galleryPlayer'
 import { designFir } from '../audio/filter'
@@ -229,9 +230,14 @@ export function levelForTarget(level: SongLevel, preampDb: number): SongLevel {
 
 let library: Track[] = []
 export const setEngineLibrary = (tracks: Track[]) => { library = tracks }
+export const engineTracks = () => library
 
 /** Finds a matching local track counterpart for a PC stream (or vice versa), matching by title and artist. */
 export function findMatchingLocalTrack(t: Track): Track | undefined {
+  // a downloaded copy is known by id: its file may have no tags to match by
+  const copy = downloadedAs(t.id)
+  const mine = copy && library.find((c) => c.id === copy)
+  if (mine) return mine
   if (!t.title || !t.artist) return undefined
   const titleNorm = t.title.toLowerCase().replace(/\s+/g, ' ').trim()
   const artistNorm = t.artist.toLowerCase().trim()
@@ -787,6 +793,8 @@ export async function playTrack(t: Track, autostart = true, startAt = 0, exact =
     events.onLoading?.(false)
     return
   }
+  if (mine !== token) return
+  await p.spatial.beforeFirstSound(loadSpatial().mode)
   if (mine !== token) return
 
   const finishSwitch = () => {

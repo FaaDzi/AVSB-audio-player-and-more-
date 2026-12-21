@@ -46,8 +46,8 @@ export function pickColorForId(id: string, index = 0): string {
 }
 
 export const AVAILABLE_IEM_TARGETS: Omit<GearProfileItem, 'strength' | 'kind'>[] = [
-  { id: 'Harman in-ear 2019', name: 'Harman In-Ear 2019', color: '#a855f7' },
-  { id: 'JM-1', name: 'JM-1 Harman 2024', color: '#f59e0b' },
+  { id: 'Harman in-ear 2019', name: 'Harman', color: '#a855f7' },
+  { id: 'JM-1', name: 'JM-1 (neutral)', color: '#f59e0b' },
   { id: 'JM-1 + tilt', name: 'JM-1 + Tilt', color: '#fbbf24' },
   { id: 'IEF Neutral 2023', name: 'IEF Neutral 2023', color: '#06b6d4' },
   { id: 'IEF 2025', name: 'IEF 2025', color: '#38bdf8' },

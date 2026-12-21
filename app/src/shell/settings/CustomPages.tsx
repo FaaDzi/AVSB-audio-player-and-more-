@@ -38,8 +38,10 @@ import { curveAt, eqScene, TUNE_STEP_DB, tuneAt, type AutoEqResult } from '../eq
 import { setTone as playToneAt, stopTone } from '../eqTone'
 import { gearName, isPhoneSpeaker, loadPhoneSpeakers, phoneSpeakerDb, phoneSpeakerLabel } from '../sound/phoneSpeaker'
 import { phoneLink } from '../linkClient'
+import { deleteSavedLyrics, savedLyricsList } from '../onlineLyrics'
+import { useLibrary } from '../library'
 import { SongCacheRow } from './DataNetworkSection'
-import { checkNow, getUpdate, type Update } from '../updates'
+import { UpdateDot } from './AppUpdate'
 import { PEQ_MAX_FILTERS, tidyFilter } from '../../eq/peq'
 import { useRefs } from '../tournament/engine'
 import { currentSound, setPaused } from '../engine'
@@ -1168,59 +1170,54 @@ function DynRow({ icon, label, sub, on, onChange }: { icon: string; label: strin
   )
 }
 
-const CACHES: [string, string, string, number, number][] = [
-  ['App cache directory', 'HTTP responses, WebView data, and other temporary app data.', 'folder', 112.4, 318],
-  ['Temporary directory', 'Temporary files from downloads and audio conversion.', 'timer', 0, 0],
-  ['Cover image cache', 'Downloaded album and track cover art. Will re-download when viewed.', 'image', 96.1, 402],
-  ['Library cover cache', 'Cover art extracted from local music files. Will re-extract on next scan.', 'library_music', 21, 390],
-  ['Audio analysis cache', 'Saved spectrograms and analysis results. Will re-analyze on next open.', 'graphic_eq', 12.3, 16],
-  ['Offline motion covers', 'Album videos saved with downloads. Removing them keeps your music files and static covers.', 'video_library', 0, 0],
-  ['Explore feed cache', 'Explore tab content (new releases, trending). Will refresh on next visit.', 'explore', 3.2, 4],
-  ['Track lookup cache', 'Track ID lookups. Clearing may slow next few searches.', 'memory', 0, 0],
-]
-const size = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`)
-
-export function Storage() {
-  const { showToast } = useShell()
-  const [sizes, setSizes] = useState(CACHES.map((c) => c[3]))
-  const total = sizes.reduce((a, b) => a + b, 0)
-  const refresh = () => setSizes(CACHES.map((c) => c[3]))
+/** §139 A11: lyrics found online, kept on this device (they work offline): the list, with delete. */
+function SavedLyricsRow() {
+  const tracks = useLibrary()
+  const [list, setList] = useState(savedLyricsList)
+  const [open, setOpen] = useState(false)
+  const [sure, setSure] = useState(false)
+  const titles = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks])
+  const kb = Math.round(list.reduce((n, l) => n + l.size, 0) / 1024)
+  const drop = (ids: string[]) => { ids.forEach(deleteSavedLyrics); setList(savedLyricsList()); setSure(false) }
   return (
     <>
-      <HeaderActions><IconButton icon="refresh" label="Refresh stats" onClick={refresh} /></HeaderActions>
-      <div className="ms-store-top">
-        <h3>Cache overview</h3>
-        <b>Estimated cache usage: {size(total)}</b>
-        <p>Clearing cache will not remove downloaded music files.</p>
-        <div className="ms-chips">
-          <button type="button" className="ms-btn tonal" onClick={() => setSizes(sizes.map(() => 0))}><Icon name="delete_sweep" size={20} /> Clear all cache</button>
-          <button type="button" className="ms-btn outline" onClick={refresh}><Icon name="refresh" size={20} /> Refresh stats</button>
-        </div>
-      </div>
-      <section className="ms-set-section">
-        <h3>Cached Data</h3>
-        <div className="ms-set-group">
-          {phoneLink && <SongCacheRow />}
-          {CACHES.map(([name, sub, icon, , files], i) => (
-            <div className="ms-set-row" key={name}>
-              <Icon name={icon} />
-              <span className="grow ms-set-text">{name}<small>{sub}</small><small>{sizes[i] ? `${size(sizes[i])} in ${files} files` : 'No cached data'}</small></span>
-              <button type="button" className="ms-btn text" onClick={() => setSizes(sizes.map((s, j) => (j === i ? 0 : s)))}>Clear</button>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className="ms-set-section">
-        <h3>Maintenance</h3>
-        <div className="ms-set-group">
-          <div className="ms-set-row">
-            <Icon name="cleaning_services" />
-            <span className="grow ms-set-text">Cleanup unused data<small>Remove orphaned download history and library entries for missing files.</small></span>
-            <button type="button" className="ms-btn text" onClick={() => showToast('Nothing to clean up in the sample data')}>Clear</button>
-          </div>
-        </div>
-      </section>
+      <button type="button" className="ms-set-row clickable" onClick={() => setOpen(true)}>
+        <Icon name="lyrics" />
+        <span className="grow ms-set-text">Saved lyrics<small>Found online and kept here, so they show offline too</small><small>{list.length} {list.length === 1 ? 'song' : 'songs'} · {kb} KB</small></span>
+        <Icon name="chevron_right" size={20} />
+      </button>
+      {open && (
+        <Dialog
+          title="Saved lyrics"
+          onClose={() => { setOpen(false); setSure(false) }}
+          footer={list.length > 0 && (sure
+            ? <><button type="button" className="ms-btn text" onClick={() => setSure(false)}>Cancel</button><button type="button" className="ms-btn danger" onClick={() => drop(list.map((l) => l.id))}>Delete {list.length}</button></>
+            : <button type="button" className="ms-btn text" onClick={() => setSure(true)}>Delete all lyrics</button>)}
+        >
+          {!list.length && <p className="ms-settings-none">No saved lyrics.</p>}
+          {list.map((l) => {
+            const t = titles.get(l.id)
+            return (
+              <div className="ms-list-row" key={l.id}>
+                <span className="grow">{t?.title ?? 'A song no longer in the library'}<small>{[t?.artist, l.timed ? 'Timed' : 'Plain'].filter(Boolean).join(' · ')}</small></span>
+                <IconButton icon="delete" label={`Delete the lyrics of ${t?.title ?? 'this song'}`} onClick={() => drop([l.id])} />
+              </div>
+            )
+          })}
+        </Dialog>
+      )}
     </>
+  )
+}
+
+export function Storage() {
+  return (
+    <section className="ms-set-section">
+      <div className="ms-set-group">
+        {phoneLink && <SongCacheRow />}
+        <SavedLyricsRow />
+      </div>
+    </section>
   )
 }
 
@@ -1234,6 +1231,7 @@ export function Logs() {
   const [crash, setCrash] = useState(lastCrash)
   const [levelMenu, setLevelMenu] = useState<{ x: number; y: number } | null>(null)
   const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null)
+  const [sharing, setSharing] = useState(false)
   const [metrics, setMetrics] = useState<AppProcessMetric[] | null>(null)
   const [metricsBusy, setMetricsBusy] = useState(false)
   const getMetrics = host()?.appMetrics
@@ -1345,9 +1343,26 @@ export function Logs() {
       </section>
       {levelMenu && <Menu x={levelMenu.x} y={levelMenu.y} onClose={() => setLevelMenu(null)} items={LEVELS.map((x) => ({ label: x, checked: x === level, onSelect: () => setLevel(x) }))} />}
       {moreMenu && <Menu x={moreMenu.x} y={moreMenu.y} onClose={() => setMoreMenu(null)} items={[
-        { label: 'Share logs', icon: 'share', onSelect: () => showToast('Sharing does nothing in this layout build') },
+        { label: 'Share logs', icon: 'share', onSelect: () => setSharing(true) },
         { label: 'Clear logs', icon: 'delete', onSelect: clearLogs },
       ]} />}
+      {sharing && (
+        <Dialog
+          title="Share logs?"
+          onClose={() => setSharing(false)}
+          footer={<>
+            <button type="button" className="ms-btn text" onClick={() => setSharing(false)}>Cancel</button>
+            <button type="button" className="ms-btn primary" onClick={() => {
+              setSharing(false)
+              const text = `AVSB ${version}\n${logs.map((l) => l.join('  ')).join('\n')}\n`
+              // closing the phone's share sheet without choosing also lands here: nothing to report
+              void saveFile(`AVSB log ${new Date().toISOString().slice(0, 10)}.txt`, new Blob([text], { type: 'text/plain' })).catch(() => {})
+            }}>{phoneLink ? 'Share' : 'Save as a file'}</button>
+          </>}
+        >
+          <p className="ms-confirm-text">The log has song titles, device names and file paths in it. Look through it before you send it to anyone.</p>
+        </Dialog>
+      )}
     </>
   )
 }
@@ -1389,35 +1404,18 @@ const CREDITS: [icon: string, what: string, who: string][] = [
 ]
 
 export function About() {
-  const { showToast } = useShell()
-  const [found, setFound] = useState<Update | null>(null)
-  const [checking, setChecking] = useState(false)
-  const [share, setShare] = useState<number | null>(null)
-  const download = (u: Update) => {
-    setShare(0)
-    void getUpdate(u, setShare).then((error) => {
-      setShare(null)
-      if (error) showToast(error)
-    })
-  }
-  const check = () => {
-    setChecking(true)
-    void checkNow().then((u) => {
-      setChecking(false)
-      setFound(u)
-      if (!u) showToast(`AVSB ${version} is the newest`)
-    })
-  }
+  const { go } = useShell()
   return (
     <>
       <section className="ms-set-section">
         <div className="ms-set-group">
-          <button type="button" className="ms-set-row clickable" disabled={checking || share !== null} onClick={() => (found ? download(found) : check())}>
-            <Icon name={found ? 'download' : 'system_update'} />
-            <span className="grow ms-set-text">{share !== null ? `Downloading ${Math.round(share * 100)}%` : found ? `Download AVSB ${found.version}` : checking ? 'Checking…' : 'Check for updates'}</span>
+          {/* §127.1: updates live in one place, Settings → App */}
+          <button type="button" className="ms-set-row clickable" onClick={() => go({ page: 'settings', section: 'app' })}>
+            <Icon name="info" />
+            <span className="grow ms-set-text">AVSB {version}<small>Free software under the GNU GPL 3.0</small></span>
+            <UpdateDot />
             <Icon name="chevron_right" />
           </button>
-          <div className="ms-set-row"><Icon name="info" /><span className="grow ms-set-text">AVSB {version}<small>Free software under the GNU GPL 3.0</small></span></div>
         </div>
       </section>
       <section className="ms-set-section">
@@ -1435,22 +1433,14 @@ export function About() {
 export { Phone, ConnectToPc, LinkPage } from './LinkPage'
 export { DataNetworkSection } from './DataNetworkSection'
 
-/** The Network storage empty state. Adding a connection does nothing in this build. */
+/** Network storage isn't built yet, and says so. */
 export function NetworkEmpty() {
-  const { showToast } = useShell()
-  const add = () => showToast('Add connection does nothing in this layout build')
   return (
-    <>
-      <HeaderActions>
-        <IconButton icon="add" label="Add connection" onClick={add} />
-        <IconButton icon="refresh" label="Refresh" onClick={() => showToast('Nothing to refresh yet')} />
-      </HeaderActions>
-      <div className="ms-net-empty">
-        <span className="tile"><Icon name="dns" size={34} /></span>
-        <p>Connect to your NAS or music server and browse its folders. Your sign-in details are stored securely on this device.</p>
-        <button type="button" className="ms-btn primary full" onClick={add}><Icon name="add" size={20} /> Add connection</button>
-      </div>
-    </>
+    <div className="ms-net-empty">
+      <span className="tile"><Icon name="dns" size={34} /></span>
+      <b>Coming soon</b>
+      <p>Connect to your NAS or music server and browse its folders.</p>
+    </div>
   )
 }
 

@@ -136,61 +136,17 @@ function detectActiveBitDepth(rawBytes: ArrayBuffer | null | undefined, ch0: Flo
   return stored
 }
 
-function buildFallbackAnalysis(track: Track): DecodedAudioAnalysis {
-  const sr = track.rate || 44100
-  const nyquistKhz = sr / 2000
-  const isLossless = track.bits ? track.bits >= 16 : (track.format || '').toLowerCase().includes('flac') || (track.format || '').toLowerCase().includes('wav')
-  const cutoffKhz = isLossless ? (sr > 48000 ? 32 : 21.5) : 16.0
-  const cols = 180
-  const rows = 128
-  const spectrogramCols: Float32Array[] = []
-  for (let c = 0; c < cols; c++) {
-    const col = new Float32Array(rows).fill(-90)
-    const activeRows = Math.floor(rows * (cutoffKhz / nyquistKhz))
-    for (let r = 0; r < activeRows; r++) {
-      col[r] = -20 - Math.random() * 25 - (r / rows) * 35
-    }
-    spectrogramCols.push(col)
-  }
-  return {
-    sampleRate: sr,
-    channels: 2,
-    totalFrames: sr * (track.sec || 180),
-    durationSec: track.sec || 180,
-    dynamicRangeDb: isLossless ? 14.5 : 9.8,
-    peakDb: -0.1,
-    rmsDb: -14.2,
-    lufs: -14.0,
-    truePeakDb: 0.1,
-    clippedSamples: 0,
-    cutoffKhz,
-    nyquistKhz,
-    activeBits: track.bits || 16,
-    storedBits: track.bits || 16,
-    lrBalanceDb: 0.05,
-    perChannel: [
-      { peakDb: -0.1, rmsDb: -14.2, truePeakDb: 0.1, clipped: 0 },
-      { peakDb: -0.1, rmsDb: -14.3, truePeakDb: 0.1, clipped: 0 },
-    ],
-    spectrogramCols,
-    verdictKind: isLossless ? 'genuine' : 'lossy',
-    verdictTitle: isLossless ? `Verified Lossless Audio (${cutoffKhz.toFixed(1)} kHz)` : 'Lossy / Compressed Audio',
-    verdictDetail: isLossless
-      ? `Full spectrum lossless frequency response up to ${cutoffKhz.toFixed(1)} kHz bandwidth.`
-      : `Audio spectrum capped at ${cutoffKhz.toFixed(1)} kHz.`,
-  }
-}
-
-async function decodeAndAnalyzeTrack(track: Track): Promise<DecodedAudioAnalysis> {
+/** Measures the song. `needPicture`: a saved result without its spectrogram (only the numbers are stored) isn't enough. */
+export async function decodeAndAnalyzeTrack(track: Track, needPicture = false): Promise<DecodedAudioAnalysis> {
   const cached = analysisCache.get(track.id)
-  if (cached) {
+  if (cached && (!needPicture || cached.spectrogramCols.length)) {
     cacheAnalysis(track.id, cached)
     return cached
   }
 
   // Check persistent storage (< 5ms)
   try {
-    const stored = localStorage.getItem('analysis_' + track.id)
+    const stored = needPicture ? null : localStorage.getItem('analysis_' + track.id)
     if (stored) {
       const parsed = JSON.parse(stored) as DecodedAudioAnalysis
       // older saves kept the spectrogram (as unreadable objects): drop it to free the space
@@ -217,13 +173,12 @@ async function decodeAndAnalyzeTrack(track: Track): Promise<DecodedAudioAnalysis
     } catch {}
   }
 
-  // 2. If not already in RAM, fetch with a 4.0s hard timeout guarantee
+  // 2. If not already in RAM, fetch it. A failure is shown as one: §139 A1 took out the made-up numbers it used to give
   if (!audioBuf) {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 4000)
+    const timer = setTimeout(() => controller.abort(), 60_000)
     try {
       const res = await fetch(audioUrl(track), { signal: controller.signal })
-      clearTimeout(timer)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const fullBuf = await res.arrayBuffer()
       // Only retain the head slice needed for WAV 24-bit PCM header residual checks; decodeAudioData detaches fullBuf
@@ -243,16 +198,15 @@ async function decodeAndAnalyzeTrack(track: Track): Promise<DecodedAudioAnalysis
       try {
         audioBuf = await Promise.race([
           ctx.decodeAudioData(fullBuf),
-          new Promise<AudioBuffer>((_, reject) => setTimeout(() => reject(new Error('Decode timeout')), 1800)),
+          new Promise<AudioBuffer>((_, reject) => setTimeout(() => reject(new Error('the song took too long to decode')), 30_000)),
         ])
       } finally {
         void ctx.close().catch(() => {})
       }
-    } catch {
-      // Hard timeout exceeded or fetch/decode failed: return immediate high-fidelity fallback analysis
-      const fallback = buildFallbackAnalysis(track)
-      cacheAnalysis(track.id, fallback)
-      return fallback
+    } catch (e) {
+      throw controller.signal.aborted ? new Error('the song took too long to load') : e
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -780,15 +734,21 @@ export function SongPage({ id, back }: { id: string; back: () => void }) {
   // decoding = true re-ran the effect, whose clean-up then threw away its own result: "Decoding…" forever, until
   // leaving the page and coming back read the finished result from the cache.
   const decodingFor = useRef<string | null>(null)
+  const [tries, setTries] = useState(0)
   useEffect(() => {
-    if ((!analysis && !checked) || !track || decoded || decodingFor.current === track.id) return
+    if ((!analysis && !checked) || !track || decodingFor.current === track.id) return
+    // saved numbers show at once; the picture isn't saved, so opening the analysis then draws it from the song
+    if (decoded && (decoded.spectrogramCols.length || !analysis)) return
     const forId = track.id
     decodingFor.current = forId
     setDecoding(true)
     setDecodeErr(null)
-    decodeAndAnalyzeTrack(track)
+    decodeAndAnalyzeTrack(track, Boolean(decoded))
       .then((res) => {
-        if (decodingFor.current === forId) setDecoded(res)
+        if (decodingFor.current !== forId) return
+        decodingFor.current = null
+        setDecoding(false)
+        setDecoded(res)
       })
       .catch((e) => {
         if (decodingFor.current === forId) setDecodeErr(e instanceof Error ? e.message : String(e))
@@ -799,7 +759,7 @@ export function SongPage({ id, back }: { id: string; back: () => void }) {
           setDecoding(false)
         }
       })
-  }, [analysis, checked, track, decoded])
+  }, [analysis, checked, track, decoded, tries])
 
   useEffect(() => {
     let live = true
@@ -1102,9 +1062,10 @@ export function SongPage({ id, back }: { id: string; back: () => void }) {
                 {decoded?.spectrogramCols?.length ? (
                   <SpectrogramCanvas analysis={decoded} />
                 ) : (
-                  <div className="ms-spectrogram" role="img" aria-label="Spectrogram placeholder">
+                  <div className="ms-spectrogram" role="img" aria-label="Spectrogram">
                     <Icon name="graphic_eq" size={32} />
                     <span>{decoding ? 'Decoding audio & computing FFT spectrogram…' : decodeErr ? `Could not decode audio (${decodeErr})` : 'Spectrogram, -120 to 0 dBFS'}</span>
+                    {decodeErr && !decoding && <button type="button" className="ms-btn tonal small" onClick={() => setTries((n) => n + 1)}>Try again</button>}
                   </div>
                 )}
               </div>
@@ -1123,7 +1084,10 @@ export function SongPage({ id, back }: { id: string; back: () => void }) {
                     <Icon name={decoded.verdictKind === 'genuine' ? 'verified' : decoded.verdictKind === 'upsampled' ? 'info' : 'warning'} size={22} />
                   </div>
                 ) : (
-                  <p className="ms-verdict">{decoding ? 'Decoding audio and inspecting spectral cutoff…' : decodeErr ? `Decode failed: ${decodeErr}` : 'Inspecting spectrum…'}</p>
+                  <>
+                    <p className="ms-verdict">{decoding ? 'Decoding audio and inspecting spectral cutoff…' : decodeErr ? `Decode failed: ${decodeErr}` : 'Inspecting spectrum…'}</p>
+                    {decodeErr && !decoding && <button type="button" className="ms-btn tonal small" onClick={() => setTries((n) => n + 1)}>Try again</button>}
+                  </>
                 )}
                 <dl className="ms-hires">
                   <div><dt>Sample Rate</dt><dd>{(decoded ? decoded.sampleRate : track.rate) / 1000} kHz</dd></div>

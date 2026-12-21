@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { LibraryData, Track } from './library'
+import { pairOf } from './downloadPairs'
 
 const FAVORITES_KEY = 'shell.favorites.v1'
 const FAVORITES_PLAYLIST_NAME = 'Favorites'
@@ -44,6 +45,17 @@ export function useFavorites(): Set<string> {
   return useSyncExternalStore(subscribeFavorites, loadFavorites)
 }
 
+/** The phone's copy of a liked PC song is liked too (§139 A8). */
+export function likeToo(id: string) {
+  saveFavorites(new Set(loadFavorites()).add(id))
+}
+
+const likeListeners = new Set<(t: Track, liked: boolean) => void>()
+/** Called when a heart is set or taken off by hand. */
+export function onLiked(l: (t: Track, liked: boolean) => void) {
+  likeListeners.add(l)
+}
+
 export function toggleLike(
   track: Track,
   libraryData?: LibraryData,
@@ -51,9 +63,14 @@ export function toggleLike(
 ): boolean {
   const current = new Set(loadFavorites())
   const liked = !current.has(track.id)
-  if (liked) current.add(track.id)
-  else current.delete(track.id)
+  // the PC's song and its copy on this phone share one heart
+  const same = [track.id, track.pcTwin, pairOf(track.id)].filter((id): id is string => Boolean(id))
+  for (const id of same) {
+    if (liked) current.add(id)
+    else current.delete(id)
+  }
   saveFavorites(current)
+  likeListeners.forEach((l) => l(track, liked))
 
   // Auto-sync with "Favorites" playlist in library
   if (libraryData && replaceData) {
@@ -65,11 +82,11 @@ export function toggleLike(
     }
     const currentTrackIds = new Set(favPlaylist.tracks)
     if (liked) {
-      if (!currentTrackIds.has(track.id)) {
+      if (!same.some((id) => currentTrackIds.has(id))) {
         favPlaylist = { ...favPlaylist, tracks: [track.id, ...favPlaylist.tracks] }
       }
     } else {
-      favPlaylist = { ...favPlaylist, tracks: favPlaylist.tracks.filter((id) => id !== track.id) }
+      favPlaylist = { ...favPlaylist, tracks: favPlaylist.tracks.filter((id) => !same.includes(id)) }
     }
     nextPlaylists = nextPlaylists.map((p) => (p.id === favPlaylist!.id ? favPlaylist! : p))
     replaceData({ ...libraryData, playlists: nextPlaylists })

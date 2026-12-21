@@ -1,4 +1,5 @@
 // Library queries for the new shell: filters, sorts, folder hiding, metadata overlays, and the useLibrary() hook.
+import { downloadedAs } from './downloadPairs'
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import { ShellContext } from './context'
 
@@ -478,13 +479,15 @@ const twinKey = (t: Track) => `${t.title.toLowerCase().replace(/\s+/g, ' ').trim
  */
 export function mergeTwins(tracks: Track[]): Track[] {
   const local = new Map<string, Track[]>()
+  const byId = new Map(tracks.map((t) => [t.id, t]))
   for (const t of tracks) if (!isPcTrack(t) && t.title && t.artist) local.set(twinKey(t), [...(local.get(twinKey(t)) ?? []), t])
   if (!local.size) return tracks
   const twinOf = new Map<string, Track>()
   const dropped = new Set<string>()
   for (const t of tracks) {
     if (!isPcTrack(t) || !t.title || !t.artist) continue
-    const mine = local.get(twinKey(t))?.find((l) => !twinOf.has(l.id) && Math.abs((l.sec || 0) - (t.sec || 0)) <= 3)
+    const copy = byId.get(downloadedAs(t.id) ?? '')
+    const mine = copy ?? local.get(twinKey(t))?.find((l) => !twinOf.has(l.id) && Math.abs((l.sec || 0) - (t.sec || 0)) <= 3)
     if (!mine) continue
     twinOf.set(mine.id, t)
     dropped.add(t.id)

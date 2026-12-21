@@ -8,6 +8,8 @@ import { topArtists, topSongs, useListening, withoutSongs, type Listening } from
 import { getSetting } from '../settings/store'
 import { getCachedArtistPhoto } from '../metadata'
 import { getGear } from '../sound/gear'
+import { gearName } from '../sound/phoneSpeaker'
+import { useCatalogDb } from '../sound/GearSwitch'
 import { getGearProfile } from '../sound/gearProfiles'
 
 export function currentRewindPeriodKey(now = Date.now(), freq = '1 Week'): string {
@@ -66,7 +68,8 @@ export function RewindModal({ onClose }: { onClose: () => void }) {
 
   const topArtist = topArtistsList[0]
   const topArtistAvatar = topArtist ? getCachedArtistPhoto(topArtist.name) : null
-  const activeGearName = gear.active || 'Pure Sound'
+  const db = useCatalogDb(true)
+  const activeGearName = gearName(gear.active, db?.catalog.byId.get(gear.active ?? '')?.name) || 'Pure Sound'
   const activeTargetName = profile.activeItemId
     ? profile.items.find((i) => i.id === profile.activeItemId)?.name ?? profile.activeItemId
     : 'Raw audio with no changes'

@@ -77,6 +77,8 @@ interface LinkPlugin {
   putEq?: (o: { json: string }) => Promise<void>
   /** Sends one of the phone's own songs (its content:// path) to the PC's library. */
   upload?: (o: { uri: string; name: string }) => Promise<{ name: string }>
+  /** §139 A8: saves a PC song's original file in Music/AVSB; answers with the phone library's id for it. */
+  download?: (o: { id: string; name: string }) => Promise<{ id: string }>
   addListener: (event: 'changed', cb: () => void) => Promise<{ remove: () => Promise<void> }>
 }
 

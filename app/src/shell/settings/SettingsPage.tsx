@@ -13,8 +13,8 @@ import { analysedCount, clearAnalysis, libraryCount, useAnalysisProgress } from 
 import { LEARN_AFTER } from '../autoplay'
 import { getListening, resetLearning, useListening } from '../stats'
 import { StatsPage } from './StatsPage'
-import { BulkMetaRows, DuplicatesPage, LibraryCount, LibraryFolders, MetadataNamingSection } from './LibraryPages'
-import { scan, triggerMetadataRefresh } from '../localLibrary'
+import { BulkMetaRows, RefreshMetadataDialog, DuplicatesPage, LibraryCount, LibraryFolders, MetadataNamingSection } from './LibraryPages'
+import { scan } from '../localLibrary'
 import { About, DataNetworkSection, Equalizer, HeaderSlot, SwapPage, Logs, NetworkEmpty, Phone, PriorityPage, Shortcuts, Storage } from './CustomPages'
 import { ProfileCard } from './LinkPage'
 import { AppUpdateRow, UpdateDot } from './AppUpdate'
@@ -346,7 +346,7 @@ function SettingRow({ row, ctx }: { row: Row; ctx: Ctx }) {
           if (row.label === 'Create backup file') { void downloadBackup().then(() => showToast('Backup saved to your downloads')) }
           else if (row.label === 'Choose backup file') restorePicker.current?.click()
           else if (row.label === 'Scan Library' || row.label === 'Force Full Scan') void scan(row.label === 'Force Full Scan').then(() => showToast('Scanning your folders'), () => showToast("The scan couldn't start"))
-          else if (row.label === 'Refresh metadata') void triggerMetadataRefresh().catch(() => showToast("Metadata refresh couldn't start"))
+          else if (row.label === 'Refresh metadata') setChoosing(true)
           else if (ACTIONS[row.label]) setChoosing(true)
           else showToast(`${row.label} isn't working yet`)
         }}>
@@ -373,6 +373,7 @@ function SettingRow({ row, ctx }: { row: Row; ctx: Ctx }) {
             />
           )}
         </button>
+        {choosing && row.label === 'Refresh metadata' && <RefreshMetadataDialog onClose={() => setChoosing(false)} />}
         {choosing && ACTIONS[row.label] && (
           <Dialog
             title={`${row.label}?`}
