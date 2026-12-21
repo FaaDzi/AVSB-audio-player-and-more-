@@ -3,12 +3,13 @@ import type { Biquad } from '../../eq/biquad'
 import { airMode } from '../../audio/filter'
 import { loadFit } from '../../fit/fit'
 import { kindOfIem } from '../../data/catalog'
-import { loadSpatial, onSpatialChange } from '../../spatial/settings'
+import { hrtfInSound, loadSpatial, onSpatialChange, soundHrirId } from '../../spatial/settings'
+import type { SpatialSettings } from '../../spatial/types'
 import { loadDatabase } from '../database/catalog'
-import { autoEq, eqScene } from '../eqStudio'
+import { autoEq, eqScene, noiseAnc } from '../eqStudio'
 import { getEq, presetFrom, setEq, type EqState } from '../eqState'
 import { logLine } from '../logs'
-import { getSetting, setSetting } from '../settings/store'
+import { getSetting, setSetting, subscribeSettings } from '../settings/store'
 import { getLab, hrtfTilt, loadDf } from '../settings/EqStudio'
 import { loadRefsOnce } from '../tournament/engine'
 import { getGear } from './gear'
@@ -17,11 +18,15 @@ import { familyOf } from './soundCurve'
 
 const KEY = 'autoeqlast'
 const AUTOSAVE = 'Custom EQ 1 (Autosaved)'
-export interface AppliedAutoEq { device: string | null; hrirId: string; filters: Biquad[]; preamp: number }
+/** `hrirId`: the HRTF the target was tilted by, '' when Immersion was on (no tilt; §133). */
+export interface AppliedAutoEq { device: string | null; hrirId: string; filters: Biquad[]; preamp: number; /** §133: the noise mode it was made for. */ anc?: string }
+
+/** The HRTF the AutoEQ target follows: none while Immersion has it in the sound already. */
+const tiltBy = (s: SpatialSettings) => (hrtfInSound(s) ? '' : soundHrirId(s))
 
 /** Called when AutoEQ is applied: what it set, for which gear and HRTF. */
 export function rememberAutoEq(device: string | null, filters: Biquad[], preamp: number) {
-  setSetting(KEY, JSON.stringify({ device, hrirId: loadSpatial().hrirId, filters, preamp } satisfies AppliedAutoEq))
+  setSetting(KEY, JSON.stringify({ device, hrirId: tiltBy(loadSpatial()), filters, preamp, anc: noiseAnc() } satisfies AppliedAutoEq))
 }
 
 function lastAutoEq(): AppliedAutoEq | null {
@@ -43,16 +48,18 @@ export function untouched(last: AppliedAutoEq | null, eq: EqState, device: strin
 async function reapply(hrirId: string) {
   const device = getGear().active
   const last = lastAutoEq()
-  if (!untouched(last, getEq(), device) || last.hrirId === hrirId) return
   const lab = getLab(device)
-  if (!lab.hrtf || lab.aim.kind === 'off') return
+  if (!untouched(last, getEq(), device) || lab.aim.kind === 'off') return
+  // nothing to redo: the same HRTF tilt (or none wanted) and the same noise mode
+  if ((!lab.hrtf || last.hrirId === hrirId) && (last.anc ?? '') === noiseAnc()) return
+  if (!lab.hrtf) hrirId = ''
   const [db, refs, df] = await Promise.all([loadDatabase(), loadRefsOnce(), loadDf()])
   // the user may have changed something while that loaded
-  if (!untouched(lastAutoEq(), getEq(), device) || getGear().active !== device || loadSpatial().hrirId !== hrirId) return
+  if (!untouched(lastAutoEq(), getEq(), device) || getGear().active !== device || (lab.hrtf && tiltBy(loadSpatial()) !== hrirId)) return
   const d = device ? db.catalog.byId.get(device) : undefined
   const strength = isSpeakerDevice(device) ? 0 : isHeadphoneDevice(device) || (d && kindOfIem(d) === 'headphones') ? 0.5 : 1
   const grid = db.catalog.data.grid
-  const scene = eqScene({ catalog: db.catalog, refs, fit: loadFit(), airMode: airMode() }, device, { ...lab, hrtf: hrtfTilt(df, hrirId, grid, strength)?.curve ?? null })
+  const scene = eqScene({ catalog: db.catalog, refs, fit: loadFit(), airMode: airMode() }, device, { ...lab, hrtf: hrirId ? hrtfTilt(df, hrirId, grid, strength)?.curve ?? null : null })
   const r = autoEq(scene, lab.filters, lab.gentle ? 'standard' : 'precise', familyOf(db.catalog, device) === 'iem')
   if (!r) return
   const eq = getEq()
@@ -60,15 +67,23 @@ async function reapply(hrirId: string) {
   setEq({ mode: 'advanced+', filters: r.filters, preamp, on: true, preset: AUTOSAVE })
   setSessionAutosave(device, presetFrom({ ...eq, filters: r.filters, preamp }, AUTOSAVE, device))
   rememberAutoEq(device, r.filters, preamp)
-  logLine('INFO', 'EQ', `AutoEQ redone for HRTF ${hrirId}: ${r.afterDb.toFixed(1)} dB off target`)
+  logLine('INFO', 'EQ', `AutoEQ redone (${hrirId ? `HRTF ${hrirId}` : 'no HRTF tilt'}${noiseAnc() ? `, ANC ${noiseAnc()}` : ''}): ${r.afterDb.toFixed(1)} dB off target`)
 }
 
 /** Started once at launch. */
 export function followAutoEq() {
-  let hrirId = loadSpatial().hrirId
+  // the HRTF test picking a new set while Immersion is on changes nothing here; turning Immersion on or off does
+  let hrirId = tiltBy(loadSpatial())
   onSpatialChange((s) => {
-    if (s.hrirId === hrirId) return
-    hrirId = s.hrirId
+    if (tiltBy(s) === hrirId) return
+    hrirId = tiltBy(s)
+    void reapply(hrirId).catch((e) => logLine('WARN', 'EQ', `AutoEQ redo failed: ${e}`))
+  })
+  // §133: and the noise mode (ANC on/off measurements)
+  let anc = noiseAnc()
+  subscribeSettings(() => {
+    if (noiseAnc() === anc) return
+    anc = noiseAnc()
     void reapply(hrirId).catch((e) => logLine('WARN', 'EQ', `AutoEQ redo failed: ${e}`))
   })
 }

@@ -480,7 +480,8 @@ function getPlayer(): GalleryPlayer {
     ctx = null
     lastEq = ''
   }
-  const nextCtx = new AudioContext({ latencyHint: 'playback' })
+  // §135: 'playback' gave a 21 ms buffer on the phone's WebView, so any 21 ms hitch was a gap; 100 ms absorbs them
+  const nextCtx = new AudioContext({ latencyHint: 0.1 })
   ctx = nextCtx
   const p = new GalleryPlayer(nextCtx)
   player = p
@@ -563,6 +564,11 @@ function watchGlitches(c: AudioContext) {
   logLine('INFO', 'Player', `Audio buffer ${Math.round(c.baseLatency * 1000)} ms, output ${Math.round((c.outputLatency || 0) * 1000)} ms`)
   let last = stats()!.underrunEvents
   let lastS = stats()!.underrunDuration
+  // §135: what the page was doing around a glitch: main-thread tasks over 50 ms in the last second
+  let busy = { n: 0, ms: 0 }
+  try {
+    new PerformanceObserver((l) => l.getEntries().forEach((e) => { busy.n++; busy.ms += e.duration })).observe({ type: 'longtask', buffered: false })
+  } catch { /* no longtask in this WebView */ }
   // §112 A: checked every second, so a glitch can be matched to the moment of the song and what the app was doing
   const id = window.setInterval(() => {
     if (c.state === 'closed') return window.clearInterval(id)
@@ -571,8 +577,11 @@ function watchGlitches(c: AudioContext) {
     // underrunDuration is in seconds
     if (fresh > 0) {
       const at = player ? player.position : 0
-      logLine('WARN', 'Player', `${fresh} audio glitch${fresh > 1 ? 'es' : ''} at ${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, '0')} of "${loaded?.title ?? '?'}" (spatial ${loadSpatial().mode}, ${Math.round((s.underrunDuration - lastS) * 1000)} ms dropped)`)
+      const sp = loadSpatial()
+      const ahead = player ? Math.round(player.bufferedTo - at) : 0
+      logLine('WARN', 'Player', `${fresh} audio glitch${fresh > 1 ? 'es' : ''} at ${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, '0')} of "${loaded?.title ?? '?'}" (spatial ${sp.mode}, room ${sp.roomPct}%, 3D ${sp.blendPct}%, ${Math.round((s.underrunDuration - lastS) * 1000)} ms dropped; ${songKind()}, ${ahead} s loaded ahead, page busy ${busy.n}× ${Math.round(busy.ms)} ms, ${document.hidden ? 'screen off' : 'screen on'})`)
     }
+    busy = { n: 0, ms: 0 }
     last = s.underrunEvents
     lastS = s.underrunDuration
   }, 1000)

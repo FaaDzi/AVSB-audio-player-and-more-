@@ -458,6 +458,8 @@
 .ms-hrtf-test { padding: 14px; margin-bottom: 14px; border-radius: 6px 6px 20px 20px; background: rgb(var(--ink) / 0.04); }
 .selftest, .selftest-round, .selftest-result { display: flex; flex-direction: column; gap: 12px; }
 .selftest-step { margin: 0; color: var(--text); line-height: 1.45; }
+/* §129: the HRTF test's sphere, as wide as the card */
+.sphere-view { display: block; width: 100%; aspect-ratio: 5 / 4; max-height: 340px; }
 .selftest-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .selftest .muted.small { color: var(--text-dim); font-size: 13px; margin: 0; }
 .selftest .error { color: var(--danger, #e5484d); margin: 0; }
@@ -576,3 +578,21 @@
 .ms-cal-head.done { color: #4ade80; }
 .ms-cal-head.failed { color: #f87171; }
 .ms-cal-head > .ms-icon { position: absolute; bottom: -4px; right: 8%; padding: 6px; border-radius: 50%; background: var(--accent-container); color: var(--on-accent-container); }
+.sphere-view.tappable { cursor: pointer; touch-action: manipulation; }
+.selftest-rate { display: flex; flex-direction: column; gap: 4px; }
+.selftest-ends { display: flex; justify-content: space-between; }
+.selftest-timer { margin: 0; font-size: 40px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+/* §134: the sound cards: 4 across when there's room, 2 x 2 on a phone held upright; "Find your sound" in the accent */
+.ms-sound-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 720px) { .ms-sound-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ms-sound-cards .ms-snd-target { min-height: 92px; justify-content: flex-end; }
+.ms-sound-cards .ms-snd-target b { font-size: 1.05rem; }
+.ms-snd.spatial .ms-snd-target.find { background: var(--accent); color: var(--on-accent, #fff); }
+.ms-snd-target.find small { color: inherit; opacity: 0.85; }
+.ms-snd-target.find .ms-icon { margin-bottom: auto; }
+.ms-tune { display: grid; gap: 14px; }
+.ms-tune-row { display: grid; gap: 6px; }
+.ms-tune-row small b { color: var(--text-strong); }
+.ms-tune-line { display: flex; align-items: center; gap: 10px; }
+.ms-tune-line > :first-child { flex: 1; }
+.ms-tune-line .ms-iconbtn:disabled { opacity: 0.35; }

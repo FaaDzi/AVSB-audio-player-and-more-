@@ -94,5 +94,11 @@
   "name": "HUTUBS pp57",
   "source": "HUTUBS (TU Berlin), CC BY 4.0; subject pp57, measured, diffuse-field equalised",
   "group": "generic"
+ },
+ {
+  "id": "sadie-ku100",
+  "name": "Clean studio (Neumann KU100)",
+  "source": "SADIE II D1, University of York (Armstrong et al. 2018), Apache-2.0; KU100 dummy head, diffuse-field equalised",
+  "group": "sadie-ku100"
  }
 ]

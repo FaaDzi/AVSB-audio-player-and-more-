@@ -63,7 +63,7 @@ export interface Page {
   icon: string
   /** The page this one opens from, for the back button and the selected row in the list. */
   parent?: string
-  custom?: 'gear' | 'buds' | 'spatial-360' | 'equalizer' | 'stats' | 'storage' | 'logs' | 'shortcuts' | 'about' | 'phone' | 'lyrics-priority' | 'metadata-priority' | 'duplicates' | 'saved-eq'
+  custom?: 'gear' | 'buds' | 'spatial-360' | 'spatial-immersion' | 'equalizer' | 'stats' | 'storage' | 'logs' | 'shortcuts' | 'about' | 'phone' | 'lyrics-priority' | 'metadata-priority' | 'duplicates' | 'saved-eq'
   sections?: Section[]
 }
 
@@ -373,6 +373,7 @@ const SUB_PAGES: Page[] = [
   { id: 'saved-eq', title: 'Saved Equalizers', icon: 'tune', parent: 'playback', custom: 'saved-eq' },
   { id: 'spatial', title: 'Spatial & Crossfeed', icon: 'surround_sound', parent: 'playback', custom: 'equalizer' },
   // §119: 360 audio's own screen, opened from Wireless control
+  { id: 'spatial-immersion', title: 'Immersion', icon: 'surround_sound', parent: 'buds', custom: 'spatial-immersion' },
   { id: 'spatial-360', title: '360 audio', icon: '360', parent: 'buds', custom: 'spatial-360' },
   { id: 'audio-tools', title: 'Audio Tools & Diagnostics', icon: 'biotech', parent: 'playback', custom: 'equalizer' },
   { id: 'hearing-test', title: 'Hearing Check', icon: 'hearing', parent: 'playback', custom: 'equalizer' },

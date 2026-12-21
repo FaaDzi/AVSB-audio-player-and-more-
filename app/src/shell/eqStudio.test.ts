@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} })
-const { autoEq, CANAL_PEAK_HZ, curveAt, depthCurve, missDb, NO_PREFS, prefCurve, TUNE_STEP_DB, tuneAt } = await import('./eqStudio')
+const { autoEq, CANAL_PEAK_HZ, curveAt, depthCurve, missDb, NO_PREFS, noiseVariant, prefCurve, setNoiseAnc, TUNE_STEP_DB, tuneAt } = await import('./eqStudio')
 const { chainDb } = await import('../eq/biquad')
 
 const grid = Array.from({ length: 241 }, (_, i) => 20 * 1000 ** (i / 240))
@@ -54,5 +54,18 @@ describe('EQ tab maths (plan §84)', () => {
   it('missDb ignores a plain level difference', () => {
     const a = grid.map(() => 3)
     expect(missDb(grid, a, grid.map(() => -5))).toBeCloseTo(0)
+  })
+})
+
+describe('§133 the EQ follows the noise mode', () => {
+  const has = (id: string) => ['hp-xm4', 'hp-xm4-anc-on', 'hp-xm4-anc-off', 'hp-other'].includes(id)
+  it('uses the measurement for the mode when the catalog has both, else the gear as it is', () => {
+    expect(noiseVariant(has, 'hp-xm4')).toBe('hp-xm4') // mode not known yet
+    setNoiseAnc('on')
+    expect(noiseVariant(has, 'hp-xm4')).toBe('hp-xm4-anc-on')
+    expect(noiseVariant(has, 'hp-xm4-anc-off')).toBe('hp-xm4-anc-on')
+    expect(noiseVariant(has, 'hp-other')).toBe('hp-other')
+    setNoiseAnc('off')
+    expect(noiseVariant(has, 'hp-xm4')).toBe('hp-xm4-anc-off')
   })
 })

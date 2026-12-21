@@ -32,7 +32,8 @@ const BRAND_FILLER = new Set([
   'edition',
   'tws',
 ])
-const ROMAN: Record<string, string> = { ii: '2', iii: '3', iv: '4' }
+// §131: "KE4 Mk2" is the "KE4 II"
+const ROMAN: Record<string, string> = { ii: '2', iii: '3', iv: '4', mk2: '2', mkii: '2', mk3: '3', mkiii: '3' }
 const BRAND_SYNONYMS: Record<string, string> = {
   crinears: 'crinear',
   truthears: 'truthear',
@@ -112,7 +113,8 @@ const wordsOf = (s: string) =>
   foldAccents(s)
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
+    // "MK II" written apart: the "mk" before a numeral goes, as in "Mk2" (ROMAN)
+    .filter((w, i, a) => w && !(w === 'mk' && /^(?:\d|i{1,3}|iv)$/.test(a[i + 1] ?? '')))
     .map((w) => {
       const r = ROMAN[w] ?? w
       return BRAND_SYNONYMS[r] ?? r

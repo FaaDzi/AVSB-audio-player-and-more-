@@ -8,8 +8,9 @@
  * With mode 'off' the stage is a straight wire, so nothing changes for anyone who never turns it on.
  */
 
-/** Off (default), crossfeed only, two virtual speakers at ±30°, or the speakers in a small room. */
-export type SpatialMode = 'off' | 'crossfeed' | 'speakers' | 'room' | '360'
+/** Off (default), crossfeed only, two virtual speakers at ±30° (Immersion: Narrow), the speakers in a small room,
+ * the speakers with the ambience moved behind (Immersion: Deep), or 360 (gear with head sensors). */
+export type SpatialMode = 'off' | 'crossfeed' | 'speakers' | 'room' | 'deep' | '360'
 
 /**
  * One listener's head-related impulse responses on the horizontal plane (elevation 0), already
@@ -36,9 +37,9 @@ export interface HeadPose {
   t: number
 }
 
-/** A source of head poses (webcam, phone sensors, …). Poses are relative to the last recentre. */
+/** A source of head poses (the earbuds' sensors). Poses are relative to the last recentre. */
 export interface HeadTracker {
-  readonly kind: 'webcam' | 'phone-camera' | 'earbuds'
+  readonly kind: 'earbuds'
   /** Asks for the camera/sensor if needed; rejects with a readable message when unavailable. */
   start(): Promise<void>
   stop(): void
@@ -61,16 +62,28 @@ export interface SpatialStageApi {
   setHeadYaw(deg: number): void
   /** Crossfeed amount (%) and speaker angle (°); see SpatialSettings. */
   setCrossfeed?(amountPct: number, angleDeg: number, cutHz?: number): void
+  /** §132: below this many Hz the song skips Immersion (0 = off). */
+  setBassBypass?(hz: number): void
+  /** §134: how much of the small room plays with the speakers (0–1); Living Room mode plays it all. */
+  setRoom?(amount: number): void
 }
 
-/** Camera face tracking: the webcam on PC, the front camera (phone propped up facing you) on Android. */
-export type HeadTracking = 'off' | 'webcam' | 'phone-camera' | 'earbuds' | 'rough'
+/** §128: head tracking only from gear with its own head sensors (Android); camera and rough estimation were removed. */
+export type HeadTracking = 'off' | 'earbuds'
 
 /** What is saved (localStorage) and stored with each match result while spatial mode is on. */
 export interface SpatialSettings {
   mode: SpatialMode
-  /** Chosen HRIR set id (phase 3); default = the bundled generic set. */
+  /** The Immersion style last picked (Narrow / Deep): turning Immersion on again brings it back. */
+  immersionStyle: 'speakers' | 'deep'
+  /** §134: the real ears blended in by "Clean ↔ 3D" (any set id), or the imported .sofa, which then plays alone. */
   hrirId: string
+  /** §134: the clean dummy head the sound starts from ('generic' = FABIAN, 'sadie-ku100'). */
+  baseId: string
+  /** §134 "Clean ↔ 3D": how far from the clean base toward the real ears (0–100). */
+  blendPct: number
+  /** §134: how much of the small room plays with Narrow and Deep (0–100; Deep scales it to DEEP_ROOM_MAX). */
+  roomPct: number
   headTracking: HeadTracking
   /** Head width (cm) the virtual speakers' ITD is scaled to (spatial/headSize.ts); null = average. */
   headCm: number | null
@@ -89,4 +102,20 @@ export interface SpatialSettings {
   frontFollows: boolean
   /** §106 A: the stage mode from before head tracking moved it to Speakers (Crossfeed / Off); back when tracking goes off. */
   modeBeforeTracking: SpatialMode | null
+  /** §128: the HRTF was chosen (the test, the list, a .sofa, or "Keep Generic"); until then Immersion asks once. */
+  hrtfPicked: boolean
+  /** §129: the people who listen here, each with their own head; `hrirId` / `headCm` / `hrtfPicked` are the active one's. */
+  profiles: HrtfProfile[]
+  activeProfile: string
+}
+
+/** §129: one listener's head: the HRTF set and head width picked for them. */
+export interface HrtfProfile {
+  id: string
+  name: string
+  hrirId: string
+  baseId: string
+  blendPct: number
+  headCm: number | null
+  picked: boolean
 }

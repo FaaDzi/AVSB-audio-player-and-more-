@@ -48,6 +48,12 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Applies the user's equalizer to other apps' audio sessions while they play" />
         </service>
 
+        <!-- TEMP §128 R1.1: EQ measurement (records AVSB's own sound only); remove before 1.1.6 stable -->
+        <service
+            android:name=".EqProbeService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
         <!-- keeps Import song art / Sync lyrics going with the screen off, with a progress notification (BulkWorkPlugin) -->
         <service
             android:name=".BulkWorkService"
@@ -76,19 +82,17 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- TEMP §128 R1.1: EQ measurement; remove before 1.1.6 stable -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />    <!-- talk to DSP cables over USB; not required, so phones without USB host still install -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
-    <!-- head tracking with the phone propped up: the page's getUserMedia asks for the front camera
-         only when the user turns head tracking on (Capacitor's WebChromeClient requests it then) -->
-    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Gallery → Your songs → Scan phone (MusicLibraryPlugin): asked only when the user scans -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Settings → Output: which Bluetooth codec the buds use (AudioRoutePlugin.codec), asked only when that card is opened -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 </manifest>

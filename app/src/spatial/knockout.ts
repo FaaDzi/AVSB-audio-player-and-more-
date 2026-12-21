@@ -70,90 +70,84 @@ export function pick(k: Knockout, winner: string): Knockout {
 }
 
 /**
- * The HRTF picker's two short rounds (scripts/build_hrirs.py groups the sets): round 1 between the
- * group heads, round 2 inside the winner's group. 16 sets in groups of 4 take 3 + 3 picks instead of 15.
- * Sets without a group (an older index, your imported SOFA) are heads of their own one-set group.
+ * §134 "Find your sound": the test tunes rather than picks. Step 1 (base): one A/B between the clean dummy heads.
+ * Step 2 (ears): a knockout over the real-ear group heads, each heard alone. Step 3 (taps), "where is it": short
+ * bursts from TAP_SPOTS through the clean base alone and through the chosen ears alone, shuffled and blind; you tap
+ * where you heard each. Ears clearly better (CLOSE_DEG less error in total) start "Clean ↔ 3D" at EARS_WIN_PCT,
+ * otherwise at EARS_LOSE_PCT. "Same" moves the first of the pair on.
  */
-export function twoRounds(entries: readonly { id: string; group?: string }[]): { heads: string[]; members: (head: string) => string[] } {
-  const ids = new Set(entries.map((e) => e.id))
-  const headOf = (e: { id: string; group?: string }) => (e.group && ids.has(e.group) ? e.group : e.id)
-  const heads = [...new Set(entries.map(headOf))]
-  return { heads, members: (head) => entries.filter((e) => headOf(e) === head).map((e) => e.id) }
-}
-
-/**
- * §108: the whole HRTF test. Round 1: the group heads. Round 2: the winning group plus the runner-up group's
- * head, so a group that lost a close final still has a say. Round 3, the final check: best of three between the
- * winner and its closest rival (the one it tied with on "Same", else the round-2 final's loser, whose final
- * already counts as the first vote). "Same" moves the first of the pair on and counts as no vote.
- */
-export interface HrtfTest {
-  round: 1 | 2 | 3
+export interface SoundTest {
+  step: 'base' | 'ears' | 'taps'
   ko: Knockout
-  /** Picks made in the finished rounds 1 and 2. */
+  base: string | null
+  ears: string | null
+  /** Picks made in the finished A/B steps. */
   before: number
-  /** Round 2: who went on after a "Same", and the set it tied with. */
-  tieOf: Record<string, string>
-  /** `carried`: 1 when the round-2 final already counts as the first vote. */
-  final: { champ: string; rival: string; champVotes: number; rivalVotes: number; asked: number; carried: number } | null
-  winner: string | null
+  /** Step 3: the bursts in the order they play (side 0 = the base, 1 = the ears), and each tap's error (degrees). */
+  taps: { trials: { side: 0 | 1; az: number }[]; errs: number[] } | null
+  /** Where "Clean ↔ 3D" starts, once the taps are done. */
+  blendPct: number | null
 }
 
-type Plan = { heads: string[]; members: (head: string) => string[] }
+/** §133: where the bursts come from (degrees, + = left): front, front-left, right, behind. */
+export const TAP_SPOTS: readonly number[] = [0, 30, -90, 180]
+/** The ears have to be this much better in total (degrees) to start mostly 3D. */
+const CLOSE_DEG = 30
+export const EARS_WIN_PCT = 60
+export const EARS_LOSE_PCT = 20
 
-export function startHrtfTest(plan: Plan, rand: () => number = Math.random): HrtfTest {
-  const t: HrtfTest = { round: 1, ko: startKnockout(plan.heads, rand), before: 0, tieOf: {}, final: null, winner: null }
-  return champion(t.ko) ? toRound2(t, plan, champion(t.ko)!, null, rand) : t
+export function startSoundTest(bases: readonly string[], ears: readonly string[], rand: () => number = Math.random): SoundTest {
+  return nextStep({ step: 'base', ko: startKnockout(bases, rand), base: null, ears: null, before: 0, taps: null, blendPct: null }, ears, rand)
 }
 
-/** The two sets to compare now (unordered: the UI shuffles A and B), or null once there's a winner. */
-export function hrtfPair(t: HrtfTest): [string, string] | null {
-  if (t.winner) return null
-  return t.final ? [t.final.champ, t.final.rival] : currentPair(t.ko)
-}
-
-/** Picks made so far, and about how many the whole test takes (one more shows up if the final needs a third listen). */
-export function hrtfProgress(t: HrtfTest, plan: Plan): { done: number; of: number } {
-  const done = t.before + (t.final ? t.final.asked - t.final.carried : t.ko.picks)
-  const groupSize = Math.max(1, ...plan.heads.map((h) => plan.members(h).length))
-  const base = totalPicks(plan.heads.length) + (plan.heads.length > 1 ? groupSize : groupSize - 1) + 1
-  return { done, of: Math.max(base, done + (t.winner ? 0 : 1)) }
-}
-
-function toRound2(t: HrtfTest, plan: Plan, won: string, runnerUp: string | null, rand: () => number): HrtfTest {
-  const entrants = [...plan.members(won), ...(runnerUp && !plan.members(won).includes(runnerUp) ? [runnerUp] : [])]
+/** Moves on while a step has only one entrant. */
+function nextStep(t: SoundTest, ears: readonly string[], rand: () => number): SoundTest {
+  const won = champion(t.ko)
+  if (!won) return t
   const before = t.before + t.ko.picks
-  if (entrants.length < 2) return { ...t, before, winner: entrants[0] ?? won }
-  return { ...t, round: 2, before, ko: startKnockout(entrants, rand), tieOf: {} }
+  if (t.step === 'base') return nextStep({ ...t, step: 'ears', base: won, before, ko: startKnockout(ears, rand) }, ears, rand)
+  const trials = shuffled(([0, 1] as const).flatMap((side) => TAP_SPOTS.map((az) => ({ side, az }))), rand)
+  return { ...t, step: 'taps', ears: won, before, taps: { trials, errs: [] } }
 }
 
-/** Records an answer: the chosen set's id, or null for "Same". */
-export function answerHrtf(t: HrtfTest, chosen: string | null, plan: Plan, rand: () => number = Math.random): HrtfTest {
-  const pair = hrtfPair(t)
+/** The two sets of the A/B in play (unordered: the UI shuffles A and B), or null in the taps / once done. */
+export function soundPair(t: SoundTest): [string, string] | null {
+  return t.taps ? null : currentPair(t.ko)
+}
+
+/** The burst due now: which side (0 base, 1 ears) and where, or null. */
+export function soundTrial(t: SoundTest): { side: 0 | 1; az: number } | null {
+  return t.taps && t.blendPct === null ? t.taps.trials[t.taps.errs.length] ?? null : null
+}
+
+/** Steps done so far (picks and taps), and how many the whole test takes. */
+export function soundProgress(t: SoundTest, bases: number, ears: number): { done: number; of: number } {
+  const done = t.before + (t.taps ? t.taps.errs.length : t.ko.picks)
+  return { done, of: Math.max(totalPicks(bases) + totalPicks(ears) + 2 * TAP_SPOTS.length, done + (t.blendPct === null ? 1 : 0)) }
+}
+
+/** Records an A/B answer: the chosen set's id, or null for "Same". */
+export function answerSound(t: SoundTest, chosen: string | null, ears: readonly string[], rand: () => number = Math.random): SoundTest {
+  const pair = soundPair(t)
   if (!pair || (chosen !== null && !pair.includes(chosen))) return t
-  if (t.final) {
-    const f = { ...t.final, asked: t.final.asked + 1 }
-    if (chosen === f.champ) f.champVotes++
-    else if (chosen === f.rival) f.rivalVotes++
-    const winner =
-      f.champVotes >= 2 ? f.champ : f.rivalVotes >= 2 ? f.rival : f.asked >= 3 ? (f.rivalVotes > f.champVotes ? f.rival : f.champ) : null
-    return { ...t, final: f, winner }
-  }
-  const goesOn = chosen ?? pair[0]
-  const other = pair[0] === goesOn ? pair[1] : pair[0]
-  const ko = pick(t.ko, goesOn)
-  const tieOf = chosen === null && t.round === 2 ? { ...t.tieOf, [goesOn]: other } : t.tieOf
-  const next = { ...t, ko, tieOf }
-  const won = champion(ko)
-  if (!won) return next
-  if (t.round === 1) return toRound2(next, plan, won, other, rand)
-  // round 2 is decided: the final check against the closest rival
-  const rival = tieOf[won] ?? other
-  const counted = chosen !== null && rival === other
-  return {
-    ...next,
-    round: 3,
-    before: t.before + ko.picks,
-    final: { champ: won, rival, champVotes: counted ? 1 : 0, rivalVotes: 0, asked: counted ? 1 : 0, carried: counted ? 1 : 0 },
-  }
+  return nextStep({ ...t, ko: pick(t.ko, chosen ?? pair[0]) }, ears, rand)
+}
+
+/** Degrees between two azimuths (0–180). */
+const apart = (a: number, b: number) => Math.abs((((a - b) % 360) + 540) % 360 - 180)
+
+/** A tap's error: how far off it is, doubled for a front/back mix-up (the tap is nearer the mirror place). */
+export function tapError(az: number, tapped: number): number {
+  const e = apart(az, tapped)
+  return e > 45 && apart(180 - az, tapped) < e ? 2 * e : e
+}
+
+/** Records a tap (azimuth, + = left). */
+export function answerSoundTap(t: SoundTest, tapped: number): SoundTest {
+  const trial = soundTrial(t)
+  if (!trial || !t.taps) return t
+  const taps = { ...t.taps, errs: [...t.taps.errs, tapError(trial.az, tapped)] }
+  if (taps.errs.length < taps.trials.length) return { ...t, taps }
+  const total = (side: 0 | 1) => taps.trials.reduce((sum, tr, i) => sum + (tr.side === side ? taps.errs[i] : 0), 0)
+  return { ...t, taps, blendPct: total(1) + CLOSE_DEG < total(0) ? EARS_WIN_PCT : EARS_LOSE_PCT }
 }

@@ -58,7 +58,7 @@ This app leans on a lot of other people's work:
 - Rankings and review notes: Jay Audio's ranking list and videos, Fernanda Gunsan, Crinacle and the other reviewers named on each device page.
 - Measurements: the squig.link databases of the reviewers named beside each graph; speaker data from spinorama.org.
 - Product photos: the shops and makers named under each photo, with a link back to the page.
-- Virtual speakers: HUTUBS HRTF database, TU Berlin (CC BY 4.0).
+- Virtual speakers: HUTUBS HRTF database, TU Berlin (CC BY 4.0); SADIE II database (Neumann KU100), University of York (Apache-2.0).
 - Lyrics and song details: LRCLIB, MusicBrainz, Cover Art Archive, Deezer, iTunes Search.
 - Sound effects from Pixabay creators and transition videos from Vecteezy; see `app/public/sfx/LICENSES.md` and `app/public/fx/LICENSES.md`.
 - The layout follows Mornye, an open-source music player. No code was taken from it.

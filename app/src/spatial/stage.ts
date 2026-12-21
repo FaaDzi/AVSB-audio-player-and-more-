@@ -19,6 +19,18 @@ export const SPEAKER_DEG = 30
 export const UP_AZ = [80, 40, 0, -40, -80, 115, -115] as const
 /** "360" level against Off (each source carries both channels' energy; centre sounds come out ~3 dB under). */
 const UP_LEVEL = 1.2
+/** "Deep" (§128 R1.5, the owner's pick from the immersion test): the share of the ambience moved behind, where it
+ * sits (± degrees), and the crossover below which it stays on the front speakers so the back doesn't boom. */
+const DEEP_AMOUNT = 0.5
+const DEEP_DEG = 110
+const DEEP_CROSS_HZ = 200
+/** Deep against Narrow, measured on 2 songs in the immersion test (0.5 and 1.5 dB under): +1 dB. */
+const DEEP_LEVEL = 1.12
+/** §133: in Deep the song's lowest bass skips Immersion (owner: less nausea and suction; 100 Hz made the bass too big). */
+export const DEEP_BASS_HZ = 50
+/** §134: Deep plays at most this share of the Room slider: its ambience already sits behind you, and more diffuse
+ * sound on top is the likeliest way the pressure comes back (council §134). */
+export const DEEP_ROOM_MAX = 0.4
 /** bs2b's default level: 700 Hz cut, 4.5 dB feed (the "default" preset, between Jan Meier's and Chu Moy's). */
 const XF_CUT_HZ = 700
 const XF_FEED_DB = 4.5
@@ -278,6 +290,8 @@ export function speakerMatchGains(
   rooms?: [{ left: Float32Array; right: Float32Array }, { left: Float32Array; right: Float32Array }],
   /** |H(f)|² of the ear-gain correction in front of the virtual path (earCorrection.ts), if any. */
   power?: (hz: number) => number,
+  /** §134: how much of the room plays (the Room slider); 1 = Living Room. */
+  roomShare = 1,
 ) {
   const fs = set.sampleRate
   const bands = matchBands(fs)
@@ -290,10 +304,10 @@ export function speakerMatchGains(
     return [re * k, im * k]
   }
   const speakers = levelMatchGain([{ a: fir(L.left), b: fir(R.left) }, { a: fir(R.right), b: fir(L.right) }], bands)
-  if (!rooms) return { speakers, room: speakers }
+  if (!rooms || roomShare <= 0) return { speakers, room: speakers }
   const plus = (x: Float32Array, y: Float32Array) => {
     const out = new Float32Array(Math.max(x.length, y.length))
-    out.set(y)
+    for (let i = 0; i < y.length; i++) out[i] = roomShare * y[i]
     for (let i = 0; i < x.length; i++) out[i] += x[i]
     return out
   }
@@ -305,6 +319,18 @@ export function speakerMatchGains(
     bands,
   )
   return { speakers, room }
+}
+
+/** §133: how loud the virtual speakers (head ahead) play a centred sound at `hz`, ear correction included. */
+export function speakerMonoGain(set: HrirSet, hz: number, power?: (hz: number) => number): number {
+  const [iL, iR] = speakerIndices(0, set.stepDeg, set.ring.length)
+  const ear = (a: Float32Array, b: Float32Array) => {
+    const [r1, i1] = firResponse(a, hz, set.sampleRate)
+    const [r2, i2] = firResponse(b, hz, set.sampleRate)
+    return Math.hypot(r1 + r2, i1 + i2)
+  }
+  const k = power ? Math.sqrt(power(hz)) : 1
+  return (k * (ear(set.ring[iL].left, set.ring[iR].left) + ear(set.ring[iR].right, set.ring[iL].right))) / 2
 }
 
 // ---------- the stage ----------
@@ -354,6 +380,15 @@ export class SpatialStage implements SpatialStageApi {
   private dry: GainNode
   /** The 360 splitter's latency, in front of dry, crossfeed and the virtual speakers (§107 A). */
   private align: DelayNode
+  /** §132 bass bypass: Immersion's way in (high-passed at `bassHz`), its FRAME-aligned copy for the speakers, the
+   * low-passed dry bass that goes straight out, and the four crossover filters. */
+  private hpOut: GainNode
+  private vFeed: DelayNode
+  private bass: GainNode
+  private xover: { hp: BiquadFilterNode[]; lp: BiquadFilterNode[] }
+  private bassHz = DEEP_BASS_HZ
+  /** The crossover as it is set now: `bassHz` in Deep, else 0 (a straight wire). */
+  private xoverHz = -1
   private xfSplit: ChannelSplitterNode
   private xf: GainNode
   private xfGain: number
@@ -368,10 +403,22 @@ export class SpatialStage implements SpatialStageApi {
   private room: [ConvolverNode, ConvolverNode]
   private roomWired = false
   private roomSend: GainNode
+  /** "Deep": the 360 split's ambience pair, faded in by `deepSend`, is taken out of the speakers' input and played
+   * behind at ±DEEP_DEG; its lows go back to the speakers. */
+  private amb: ChannelMergerNode
+  private deepSend: GainNode
+  private rearIn: GainNode
+  private rearCorr: BiquadFilterNode[] = []
+  private rearSplit: ChannelSplitterNode
+  private rear: [ConvolverNode, ConvolverNode]
+  private deepWired = false
   private virtual: GainNode
   private set: HrirSet | null = null
   private buffers = new Map<number, AudioBuffer>()
   private gains = { speakers: 1, room: 1 }
+  /** §134: the Room slider (0–1), and the level match per room share, worked out when first needed. */
+  private roomAmt = 0
+  private roomGains = new Map<number, number>()
   private xfOn = false
   private xfNodes: AudioNode[] = []
   private xfKey = 'default'
@@ -410,6 +457,23 @@ export class SpatialStage implements SpatialStageApi {
     this.align = ctx.createDelay(0.1)
     this.align.delayTime.value = FRAME / ctx.sampleRate
     this.input.connect(this.align).connect(this.dry).connect(this.output)
+    // Linkwitz-Riley 4th order (two Butterworth stages each), so the dry lows and Immersion's highs add back up flat
+    const chain = (from: AudioNode) => {
+      const fs = [0, 1].map(() => ctx.createBiquadFilter())
+      fs.forEach((f) => (f.Q.value = Math.SQRT1_2))
+      from.connect(fs[0]).connect(fs[1])
+      return fs
+    }
+    this.xover = { hp: chain(this.input), lp: chain(this.align) }
+    this.hpOut = ctx.createGain()
+    this.xover.hp[1].connect(this.hpOut)
+    this.vFeed = ctx.createDelay(0.1)
+    this.vFeed.delayTime.value = FRAME / ctx.sampleRate
+    this.hpOut.connect(this.vFeed)
+    this.bass = ctx.createGain()
+    this.bass.gain.value = 0
+    this.xover.lp[1].connect(this.bass).connect(this.output)
+    this.setCrossover(0)
 
     this.xfSplit = ctx.createChannelSplitter(2)
     this.xf = ctx.createGain()
@@ -442,6 +506,36 @@ export class SpatialStage implements SpatialStageApi {
     this.roomSend.gain.value = 0
     this.room.forEach((cv) => cv.connect(this.roomSend))
     this.roomSend.connect(this.virtual)
+
+    this.amb = ctx.createChannelMerger(2)
+    this.deepSend = ctx.createGain()
+    this.deepSend.gain.value = 0
+    this.amb.connect(this.deepSend)
+    const minus = ctx.createGain()
+    minus.gain.value = -DEEP_AMOUNT
+    this.deepSend.connect(minus).connect(this.vIn)
+    const share = ctx.createGain()
+    share.gain.value = DEEP_AMOUNT
+    this.deepSend.connect(share)
+    // Linkwitz-Riley 4th order: two Butterworth stages, so lows + highs add back up flat
+    const lr4 = (type: BiquadFilterType) => {
+      let last: AudioNode = share
+      for (let i = 0; i < 2; i++) {
+        const f = ctx.createBiquadFilter()
+        f.type = type
+        f.frequency.value = DEEP_CROSS_HZ
+        f.Q.value = Math.SQRT1_2
+        last = last.connect(f)
+      }
+      return last
+    }
+    lr4('lowpass').connect(this.vIn)
+    this.rearIn = stereo(ctx.createGain()) as GainNode
+    this.rearSplit = ctx.createChannelSplitter(2)
+    this.rearIn.connect(this.rearSplit)
+    lr4('highpass').connect(this.rearIn)
+    this.rear = [mono(), mono()]
+    this.rear.forEach((cv) => cv.connect(this.virtual))
     this.virtual.connect(this.output)
   }
 
@@ -449,9 +543,9 @@ export class SpatialStage implements SpatialStageApi {
     return this._mode
   }
 
-  /** §121: the 360 worklet is loaded but 360 is off: Chrome still renders the whole graph on its thread (§112 A). */
+  /** §121: the 360 worklet is loaded but neither 360 nor Deep uses it: Chrome still renders the whole graph on its thread (§112 A). */
   get workletIdle() {
-    return !!this.up && this._mode !== '360' && !this.upOn
+    return !!this.up && this._mode !== '360' && this._mode !== 'deep' && !this.upOn
   }
 
   /** bs2b's network between xfSplit and xf for a feed level and crossfed delay; returns its output gain. */
@@ -489,6 +583,49 @@ export class SpatialStage implements SpatialStageApi {
     this.apply()
   }
 
+  /** §132/§133: in Deep, below `hz` the song skips Immersion and plays as plain stereo; 0 = everything through Immersion. */
+  setBassBypass(hz: number) {
+    this.bassHz = hz > 0 ? hz : 0
+    this.apply()
+  }
+
+  private setCrossover(hz: number) {
+    if (hz === this.xoverHz) return
+    this.xoverHz = hz
+    // off: the high-pass becomes a 0 dB peaking filter (a straight wire), and the dry bass is faded out
+    // shortcut: the filters switch at once on a mode change (no crossfade); fine while only Deep uses them
+    for (const f of this.xover.hp) {
+      f.type = hz ? 'highpass' : 'peaking'
+      f.gain.value = 0
+      f.frequency.value = hz || 1000
+    }
+    for (const f of this.xover.lp) {
+      f.type = 'lowpass'
+      f.frequency.value = hz || 1000
+    }
+  }
+
+  setRoom(amount: number) {
+    const a = Math.round(Math.min(1, Math.max(0, amount)) * 20) / 20
+    if (a === this.roomAmt) return
+    this.roomAmt = a
+    this.apply()
+  }
+
+  /** §134: the share of the room in this mode: all of it in Living Room, the slider in Narrow, less of it in Deep. */
+  private roomShare(m = this._mode) {
+    return m === 'room' ? 1 : m === 'speakers' ? this.roomAmt : m === 'deep' ? Math.round(this.roomAmt * DEEP_ROOM_MAX * 100) / 100 : 0
+  }
+
+  /** The speakers' level match with `share` of the room playing. */
+  private roomGain(share: number) {
+    if (share <= 0 || !this.set) return this.gains.speakers
+    if (share >= 1) return this.gains.room
+    let g = this.roomGains.get(share)
+    if (g === undefined) this.roomGains.set(share, (g = speakerMatchGains(this.set, this.rooms, this.power, share).room))
+    return g
+  }
+
   setMode(mode: SpatialMode) {
     this._mode = mode
     this.apply()
@@ -498,10 +635,13 @@ export class SpatialStage implements SpatialStageApi {
     const s = resampleSet(set, this.ctx.sampleRate)
     this.set = s
     this.buffers.clear()
+    // shortcut: Deep's back pair stays put when the head turns (only the front speakers follow); make it a crossfaded bank if that's heard
+    this.rear.forEach((cv, i) => (cv.buffer = this.ringBuffer(ringIndex(i ? -DEEP_DEG : DEEP_DEG, s.stepDeg, s.ring.length))))
     const rooms = [roomResponse(s, 0), roomResponse(s, 1)] as const
     rooms.forEach((r, i) => (this.room[i].buffer = this.stereoBuffer(r.left, r.right)))
     this.rooms = [rooms[0], rooms[1]]
     this.gains = speakerMatchGains(s, this.rooms, this.power)
+    this.roomGains.clear()
     // forget what the banks hold, so the next yaw update crossfades to the new set's pair
     for (const b of this.banks) b.idx = null
     for (const b of this.up?.banks ?? []) b.idx = null
@@ -513,21 +653,27 @@ export class SpatialStage implements SpatialStageApi {
    * Counted in the level match, so Speakers/Room stay as loud as Off.
    */
   setEarCorrection(filters: Biquad[]) {
-    this.vIn.disconnect()
-    for (const b of this.corr) b.disconnect()
-    this.corr = filters.map((f) => {
-      const b = this.ctx.createBiquadFilter()
-      b.type = f.kind === 'peak' ? 'peaking' : f.kind
-      b.frequency.value = f.fc
-      b.Q.value = f.q
-      b.gain.value = f.gain
-      return b
-    })
-    let last: AudioNode = this.vIn
-    for (const b of this.corr) last = last.connect(b)
-    last.connect(this.vSplit)
+    const chain = (from: GainNode, to: AudioNode, old: BiquadFilterNode[]) => {
+      from.disconnect()
+      for (const b of old) b.disconnect()
+      const made = filters.map((f) => {
+        const b = this.ctx.createBiquadFilter()
+        b.type = f.kind === 'peak' ? 'peaking' : f.kind
+        b.frequency.value = f.fc
+        b.Q.value = f.q
+        b.gain.value = f.gain
+        return b
+      })
+      let last: AudioNode = from
+      for (const b of made) last = last.connect(b)
+      last.connect(to)
+      return made
+    }
+    this.corr = chain(this.vIn, this.vSplit, this.corr)
+    this.rearCorr = chain(this.rearIn, this.rearSplit, this.rearCorr)
     this.power = filters.length ? powerOf(filters, this.ctx.sampleRate) : undefined
     if (this.set) this.gains = speakerMatchGains(this.set, this.rooms, this.power)
+    this.roomGains.clear()
     this.apply()
   }
 
@@ -544,43 +690,53 @@ export class SpatialStage implements SpatialStageApi {
   /** Fade every path to what the mode wants; connect paths before they fade in, disconnect after they fade out. */
   private apply() {
     const m = this._mode
-    const virtualOk = !!this.set && (m === 'speakers' || m === 'room')
+    const virtualOk = !!this.set && (m === 'speakers' || m === 'room' || m === 'deep')
     const xfOn = m === 'crossfeed' && this.xfAmountOn
-    // "360" plays dry until its worklet has loaded
-    if (m === '360' && !this.up) this.loadUpmix()
+    // "360" plays dry and "Deep" plays the plain speakers until the split worklet has loaded
+    if ((m === '360' || m === 'deep') && !this.up) this.loadUpmix()
     const upOk = !!this.set && m === '360' && !!this.up
+    const deepOk = !!this.set && m === 'deep' && !!this.up
     const dryOn = !xfOn && !virtualOk && !upOk
-    if (upOk && !this.upOn) {
+    if ((upOk || deepOk) && !this.upOn) {
       this.up!.node.port.postMessage('reset')
-      this.input.connect(this.up!.node)
+      this.hpOut.connect(this.up!.node)
       this.upOn = true
-      this.scheduleYaw()
     }
+    if (upOk) this.scheduleYaw()
+    if (deepOk) this.wireDeep(true)
+    this.ramp(this.deepSend.gain, deepOk ? 1 : 0)
     if (this.up) this.ramp(this.up.out.gain, upOk ? this.gains.speakers * UP_LEVEL : 0)
     if (xfOn && !this.xfOn) this.align.connect(this.xfSplit)
-    if (virtualOk && !this.vOn) this.align.connect(this.vIn)
+    if (virtualOk && !this.vOn) this.vFeed.connect(this.vIn)
     this.xfOn ||= xfOn
     this.vOn ||= virtualOk
     if (virtualOk) this.scheduleYaw()
-    if (m === 'room') this.wireRoom(true)
+    const share = virtualOk ? this.roomShare() : 0
+    if (share > 0) this.wireRoom(true)
     this.ramp(this.dry.gain, dryOn ? 1 : 0)
+    // the plain bass is as loud as Deep's speakers play a centred sound at the crossover (the level match and ear
+    // correction turn that path down; at full level the bass came out too big)
+    const bassOn = virtualOk && m === 'deep' && this.bassHz > 0
+    this.setCrossover(bassOn ? this.bassHz : 0)
+    this.ramp(this.bass.gain, bassOn ? this.gains.speakers * DEEP_LEVEL * speakerMonoGain(this.set!, this.bassHz, this.power) : 0)
     this.ramp(this.xf.gain, xfOn ? this.xfGain : 0)
-    this.ramp(this.virtual.gain, virtualOk ? (m === 'room' ? this.gains.room : this.gains.speakers) : 0)
-    this.ramp(this.roomSend.gain, m === 'room' ? 1 : 0)
+    this.ramp(this.virtual.gain, virtualOk ? this.roomGain(share) * (m === 'deep' && deepOk ? DEEP_LEVEL : 1) : 0)
+    this.ramp(this.roomSend.gain, share)
     clearTimeout(this.offTimer)
     this.offTimer = setTimeout(() => {
       if (this.xfOn && !(this._mode === 'crossfeed' && this.xfAmountOn)) {
         this.align.disconnect(this.xfSplit)
         this.xfOn = false
       }
-      if (this.vOn && !(this.set && (this._mode === 'speakers' || this._mode === 'room'))) {
-        this.align.disconnect(this.vIn)
+      if (this.vOn && !(this.set && (this._mode === 'speakers' || this._mode === 'room' || this._mode === 'deep'))) {
+        this.vFeed.disconnect(this.vIn)
         this.vOn = false
       }
-      if (this._mode !== 'room') this.wireRoom(false)
-      if (this.upOn && !(this.set && this._mode === '360')) {
-        this.input.disconnect(this.up!.node)
-        this.up!.banks.forEach((b) => this.wireUp(b, false))
+      if (!(this.set && this.roomShare() > 0)) this.wireRoom(false)
+      if (this._mode !== 'deep') this.wireDeep(false)
+      if (this.up && this._mode !== '360') this.up.banks.forEach((b) => this.wireUp(b, false))
+      if (this.upOn && !(this.set && (this._mode === '360' || this._mode === 'deep'))) {
+        this.hpOut.disconnect(this.up!.node)
         this.upOn = false
       }
     }, MODE_FADE_S * 1000 + 60)
@@ -646,6 +802,22 @@ export class SpatialStage implements SpatialStageApi {
     if (this.roomWired === on) return
     this.room.forEach((cv, ch) => (on ? this.vSplit.connect(cv, ch) : this.vSplit.disconnect(cv, ch)))
     this.roomWired = on
+  }
+
+  /** "Deep": the split's ambience outputs into `amb`, and the back pair's convolvers (they cost even when silent). */
+  private wireDeep(on: boolean) {
+    if (this.deepWired === on || !this.up) return
+    const split = this.up.split
+    if (on) {
+      split.connect(this.amb, UPMIX_OUTPUTS - 2, 0)
+      split.connect(this.amb, UPMIX_OUTPUTS - 1, 1)
+      this.rear.forEach((cv, ch) => this.rearSplit.connect(cv, ch))
+    } else {
+      split.disconnect(this.amb, UPMIX_OUTPUTS - 2, 0)
+      split.disconnect(this.amb, UPMIX_OUTPUTS - 1, 1)
+      this.rear.forEach((cv, ch) => this.rearSplit.disconnect(cv, ch))
+    }
+    this.deepWired = on
   }
 
   private load(b: Bank, idx: [number, number]): [number, number] {

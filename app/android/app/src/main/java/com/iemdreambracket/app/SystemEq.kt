@@ -35,17 +35,20 @@ object SystemEqState {
     @Volatile var freqs: FloatArray = FloatArray(0)
     @Volatile var gains: FloatArray = FloatArray(0)
     @Volatile var preamp = 0f
+    /** §128: AVSB itself is playing; its sound already has the EQ, so the whole-output effect (session 0) rests. */
+    @Volatile var ownPlaying = false
     val effects = HashMap<Int, DynamicsProcessing>()
 
     @SuppressLint("NewApi")
-    fun build(session: Int): DynamicsProcessing? {
-        if (Build.VERSION.SDK_INT < 28 || freqs.isEmpty()) return null
+    // f/g/p default to the live curve; the §128 probe passes its own so measuring never touches the live effect
+    fun build(session: Int, f: FloatArray = freqs, g: FloatArray = gains, p: Float = preamp): DynamicsProcessing? {
+        if (Build.VERSION.SDK_INT < 28 || f.isEmpty()) return null
         return try {
-            val n = freqs.size
+            val n = f.size
             val cfg = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, true, n, false, 0, false, 0, true).build()
             val dp = DynamicsProcessing(0, session, cfg)
-            apply(dp)
-            dp.enabled = true
+            apply(dp, f, g, p)
+            dp.enabled = !(session == 0 && ownPlaying)
             dp
         } catch (e: RuntimeException) {
             Log.i("SystemEq", "session $session refused: ${e.message}")
@@ -54,13 +57,13 @@ object SystemEqState {
     }
 
     @SuppressLint("NewApi")
-    fun apply(dp: DynamicsProcessing) {
+    fun apply(dp: DynamicsProcessing, f: FloatArray = freqs, g: FloatArray = gains, p: Float = preamp) {
         if (Build.VERSION.SDK_INT < 28) return
-        val eq = DynamicsProcessing.Eq(true, true, freqs.size)
+        val eq = DynamicsProcessing.Eq(true, true, f.size)
         // a band's cutoff is its upper edge: the gain holds from the previous edge up to this one
-        for (i in freqs.indices) {
-            val top = if (i + 1 < freqs.size) kotlin.math.sqrt(freqs[i] * freqs[i + 1]) else 20000f
-            eq.setBand(i, DynamicsProcessing.EqBand(true, top, gains[i] + preamp))
+        for (i in f.indices) {
+            val top = if (i + 1 < f.size) kotlin.math.sqrt(f[i] * f[i + 1]) else 20000f
+            eq.setBand(i, DynamicsProcessing.EqBand(true, top, g[i] + p))
         }
         dp.setPreEqAllChannelsTo(eq)
         dp.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -1f, 0f))
@@ -71,6 +74,11 @@ object SystemEqState {
     fun attach(session: Int) = synchronized(effects) {
         if (effects.containsKey(session)) return@synchronized
         build(session)?.let { effects[session] = it }
+    }
+
+    fun setOwnPlaying(playing: Boolean) = synchronized(effects) {
+        ownPlaying = playing
+        effects[0]?.let { try { it.enabled = !playing } catch (_: RuntimeException) {} }
     }
 
     fun detach(session: Int) = synchronized(effects) { effects.remove(session)?.let { try { it.release() } catch (_: RuntimeException) {} } }
@@ -131,8 +139,16 @@ class SystemEqPlugin : Plugin() {
         SystemEqState.freqs = f.toFloatArray()
         SystemEqState.gains = g.toFloatArray()
         SystemEqState.preamp = (call.getDouble("preamp") ?: 0.0).toFloat()
-        if (sizeChanged) SystemEqState.clear() else SystemEqState.refresh()
+        // a new band count needs new effects: the announced sessions come back with their next announcement, the whole output now
+        if (sizeChanged) { SystemEqState.clear(); SystemEqState.attach(0) } else SystemEqState.refresh()
         ContextCompat.startForegroundService(context, Intent(context, SystemEqService::class.java))
         call.resolve(JSObject().put("on", true).put("sessions", synchronized(SystemEqState.effects) { SystemEqState.effects.size }))
+    }
+
+    /** {playing}: AVSB's own playback started or stopped. */
+    @PluginMethod
+    fun ownPlaying(call: PluginCall) {
+        SystemEqState.setOwnPlaying(call.getBoolean("playing") ?: false)
+        call.resolve()
     }
 }

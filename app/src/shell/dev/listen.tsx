@@ -234,6 +234,8 @@ function Listen() {
       <p>Play anything above, then flip between Off and 360 while it plays. Each switch should be a smooth blend: no repeat, no skip, no bit of an older song.</p>
       <p>{(['off', 'speakers', '360'] as SpatialMode[]).map((m) => <button key={m} type="button" data-test={`spatial-${m}`} onClick={() => void setSpatial(m)} style={{ marginRight: 8, padding: '8px 16px' }}>{m === 'off' ? 'Off' : m === 'speakers' ? 'Speakers' : '360'}</button>)}</p>
 
+      <p><a href="/shell-immersion.html">Immersion test (Off / Real 5.1 / 360 / Depth) →</a></p>
+
       <p><button type="button" onClick={() => player?.pause()} style={{ padding: '8px 16px' }}>Stop</button></p>
       <h2>Meter</h2>
       <p data-test="status">{status}</p>

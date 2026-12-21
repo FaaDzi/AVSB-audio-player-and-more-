@@ -23,7 +23,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # sibling modules under python -I
 from frcodec import encode
 from refs import write_refs
-from names import ALIASES, key
+from names import ALIASES, file_safe, key
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw" / "autoeq"
@@ -95,10 +95,12 @@ def load_graph_db(folder: Path):
                 continue  # a malformed entry in someone's phone book
             files = phone["file"] if isinstance(phone["file"], list) else [phone["file"]]
             name = f"{brand.get('name', '')} {phone.get('name', '')}".strip()
+            if re.match(r"test\b.*\btarget$", name, re.I):
+                continue  # §131: a lab's test target curve, not a device
             for i, f in enumerate(files):
                 chans = []
                 for ch in ("L", "R"):
-                    if (p := folder / "fr" / f"{f} {ch}.txt").exists():
+                    if (p := folder / "fr" / file_safe(f"{f} {ch}.txt")).exists():
                         try:
                             chans.append(load_rew(p))
                         except ValueError:  # an empty or garbled file on someone's site

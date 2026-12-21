@@ -1,4 +1,4 @@
-import { cpSync, existsSync } from 'node:fs'
+import { cpSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
@@ -29,8 +29,6 @@ function copyRuntimeData(): Plugin {
       // tournament (§64, §65): the bursts, the VS speed lines and the recorded sounds
       cpSync(join(here, 'public', 'fx'), join(out, 'fx'), { recursive: true, filter: (f) => !/fire-\d\.webm$/.test(f) })
       cpSync(join(here, 'public', 'sfx'), join(out, 'sfx'), { recursive: true })
-      // head tracking's face model and WASM (headtrack/camera.ts loads them from ./mediapipe/)
-      if (existsSync(join(here, 'public', 'mediapipe'))) cpSync(join(here, 'public', 'mediapipe'), join(out, 'mediapipe'), { recursive: true })
       cpSync(join(here, 'node_modules', 'kuromoji', 'dict'), join(out, 'kuromoji-dict'), { recursive: true })
     },
   }

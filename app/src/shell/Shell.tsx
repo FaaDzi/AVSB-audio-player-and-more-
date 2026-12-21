@@ -38,7 +38,7 @@ import { canPlay, coverUrl, overlayTracks, feedRegisteredNamingSink, setCuratedS
 import { localEdit, usePlaylistLink } from './playlistLink'
 import { useEqLink } from './eqLink'
 import { useOutputFollow } from './sound/outputGear'
-import { useSystemEq } from './sound/systemEq'
+import { useSystemEq, useSystemEqOwnPlayback } from './sound/systemEq'
 import { dismissNowPlaying, moveToBackground, onMediaControls, setMediaActive, setNowPlaying as showOnLockScreen } from '../platform'
 
 function shuffled<T>(list: T[]): T[] {
@@ -198,6 +198,7 @@ export function Shell() {
   useEqLink(setToast)
   useOutputFollow(setToast)
   useSystemEq(setToast)
+  useSystemEqOwnPlayback(playing)
 
   useEffect(() => {
     if (!toast) return

@@ -59,12 +59,14 @@ describe('the bundled generic set', () => {
 describe('the HRTF picker candidates', () => {
   const dir = new URL('../../public/data/hrir/', import.meta.url)
   const index: { id: string; name: string; source: string; group?: string }[] = JSON.parse(readFileSync(new URL('index.json', dir), 'utf-8'))
-  it('lists generic and 15 more HUTUBS sets in 4 groups of 4, each a full ring under 300 KB with its credits', () => {
+  it('lists generic and 15 more HUTUBS sets in 4 groups of 4, plus the KU100 (§134), each a full ring under 300 KB with its credits', () => {
     expect(index[0].id).toBe('generic')
-    expect(index.length).toBe(16)
-    const heads = new Set(index.map((e) => e.group))
+    expect(index.length).toBe(17)
+    expect(index.at(-1)).toMatchObject({ id: 'sadie-ku100', group: 'sadie-ku100' })
+    const hutubs = index.filter((e) => e.id !== 'sadie-ku100')
+    const heads = new Set(hutubs.map((e) => e.group))
     expect(heads.size).toBe(4)
-    for (const h of heads) expect(index.filter((e) => e.group === h).length, h).toBe(4)
+    for (const h of heads) expect(hutubs.filter((e) => e.group === h).length, h).toBe(4)
     expect(new Set(index.map((e) => e.id)).size).toBe(index.length)
     for (const e of index) {
       const file = new URL(`${e.id}.json`, dir)
@@ -72,7 +74,7 @@ describe('the HRTF picker candidates', () => {
       const set = parseHrirFile(JSON.parse(readFileSync(file, 'utf-8')))
       expect(set.id).toBe(e.id)
       expect(set.ring.length).toBe(72)
-      expect(e.source).toMatch(/^HUTUBS \(TU Berlin\), CC BY 4\.0/)
+      expect(e.source).toMatch(e.id === 'sadie-ku100' ? /^SADIE II D1, University of York .*Apache-2\.0/ : /^HUTUBS \(TU Berlin\), CC BY 4\.0/)
     }
   })
 })

@@ -3,7 +3,7 @@
 // Crossfeed (CanOpener-style) and Virtual Speakers & HRTF (room/speaker stage, SOFA HRTF profiles,
 // Head Size ITD scaling, Ear Canal Resonance compensation, and Head Tracking).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Icon, PickSheet } from '../ui'
+import { Dialog, Icon, Menu, PickSheet, useLongPress } from '../ui'
 import { Slider } from '../PlayerBar'
 import { useDatabase } from '../database/DatabasePage'
 import { listModels, type Database } from '../database/catalog'
@@ -20,9 +20,13 @@ import { setSound, useSound } from './soundState'
 import { setActive } from './gear'
 import { useShell } from '../context'
 import {
+  addProfile,
   DEFAULT_SPATIAL,
+  deleteProfile,
   loadSpatial,
   onSpatialChange,
+  renameProfile,
+  switchProfile,
   updateSpatial,
   XF_AMOUNT_RANGE,
   XF_ANGLE_RANGE,
@@ -32,38 +36,23 @@ import { Spatial360View } from './Spatial360View'
 import { forgetHrirSet, loadHrirIndex, type HrirIndexEntry } from '../../spatial/hrir'
 import { deleteStoredHrir, IMPORTED_ID, loadStoredHrir, saveStoredHrir } from '../../spatial/hrirStore'
 import { importSofa } from '../../spatial/sofa'
-import { AVERAGE_HEAD_CM, HEAD_CM_MAX, HEAD_CM_MIN } from '../../spatial/headSize'
 import { HrtfPicker } from '../../spatial/hrtfPicker'
+import { isBaseId } from '../../spatial/blend'
+import { applyPreset, presetOf, SOUND_PRESETS, TuneSliders } from './TuneSliders'
 import { earbudsTracker, recenterHeadTracking, useHeadTracking } from '../../headtrack/driver'
-import { findEarbuds, NO_HEAD_SENSORS } from '../../headtrack/buds'
 import { EarbudsCalibration } from './EarbudsCalibration'
-import { isAndroid } from '../../platform'
-import type { HeadTracking, SpatialMode, SpatialSettings } from '../../spatial/types'
+import type { SpatialMode, SpatialSettings } from '../../spatial/types'
 
 const KINDS = new Set(['iems', 'tws', 'headphones'] as const)
 // what you listen on can also be speakers or a soundbar (§78 B); they sound like each other only (§80 E)
 const LISTEN_KINDS = new Set(['iems', 'tws', 'headphones', 'speakers', 'soundbar'] as const)
 const ROOM_KINDS = new Set(['speakers', 'soundbar'] as const)
 
-const LAST_SOURCE_KEY = 'spatial-last-tracking'
-const lastSource = (): HeadTracking | null => {
-  try {
-    const v = localStorage.getItem(LAST_SOURCE_KEY)
-    return v === 'earbuds' || v === 'webcam' || v === 'phone-camera' || v === 'rough' ? v : null
-  } catch {
-    return null
-  }
-}
-
-/** §106 A: the head-tracking sources as the row names them. */
-const SOURCE_LABEL: Record<HeadTracking, string> = { off: 'Off', earbuds: 'Sensors', 'phone-camera': 'Camera', webcam: 'Camera', rough: 'Rough estimation' }
-
 const SPATIAL_MODE_OPTS: readonly { mode: SpatialMode; label: string; hint: string }[] = [
   { mode: 'off', label: 'Off', hint: 'Standard headphone stereo' },
   { mode: 'crossfeed', label: 'Crossfeed', hint: 'CanOpener natural stereo blend' },
-  { mode: 'speakers', label: 'Speakers', hint: 'Nearfield ±30° studio monitors' },
-  { mode: 'room', label: 'Room Stage', hint: 'Speakers in an acoustic listening room' },
-  { mode: '360', label: '360', hint: 'The mix spread around you by where each sound is panned; turn toward an instrument to bring it in front' },
+  { mode: 'speakers', label: 'Narrow', hint: 'Two virtual speakers in front: the sound sits around the back of your head' },
+  { mode: 'deep', label: 'Deep', hint: "The speakers with the mix's room moved behind you: the sound comes forward, toward your chest" },
 ]
 
 const XF_PRESETS: readonly { label: string; amount: number; angle: number; cutHz: number }[] = [
@@ -73,9 +62,9 @@ const XF_PRESETS: readonly { label: string; amount: number; angle: number; cutHz
   { label: 'Old stereo', amount: 140, angle: 60, cutHz: 900 },
 ]
 
-const STAGE_PRESETS: readonly { id: string; label: string; mode: SpatialMode; note: string }[] = [
-  { id: 'nearfield', label: 'Nearfield Studio', mode: 'speakers', note: 'Dry studio monitors in an equilateral triangle' },
-  { id: 'living', label: 'Living Room', mode: 'room', note: 'Warm early reflections and natural 0.3 s room tail' },
+const STAGE_PRESETS: readonly { id: string; label: string; mode: SpatialSettings['immersionStyle']; note: string }[] = [
+  { id: 'nearfield', label: 'Narrow', mode: 'speakers', note: 'Two speakers in front; the sound sits around the back of your head' },
+  { id: 'deep', label: 'Deep', mode: 'deep', note: "The mix's room moved behind you; the sound comes forward to your chest" },
 ]
 
 
@@ -138,7 +127,7 @@ function SoundGraph({ grid, r }: { grid: ArrayLike<number>; r: SoundResult }) {
  * Virtual Speaker Stage & Room reflections, SOFA HRTF selector + custom .sofa upload,
  * Head Size (cm / ITD scale), Ear Canal Resonance compensation, and Camera Head Tracking.
  */
-/** §107 G: AutoEQ's "Pick HRTF" asks for the test to be open when the Spatial page shows. */
+/** §107 G / §129: AutoEQ's "Pick HRTF" asks for the test pop-up when the Spatial page shows. */
 let hrtfTestWanted = false
 export const openHrtfTestOnArrival = () => { hrtfTestWanted = true }
 
@@ -147,41 +136,25 @@ export const openHrtfTestOnArrival = () => { hrtfTestWanted = true }
  * virtual speakers, room, 360, HRTF and head tracking. They are one setting (`mode`), so each half says when the other
  * is the one playing.
  */
-export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all' | 'spatial' | 'tracking'; onOther?: () => void } = {}) {
+export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all' | 'spatial' | 'immersion' | 'tracking'; onOther?: () => void } = {}) {
   const [spatial, setSpatialState] = useState<SpatialSettings>(() => loadSpatial())
   const [hrirList, setHrirList] = useState<HrirIndexEntry[]>([])
   const [importedName, setImportedName] = useState<string | null>(null)
   const [sofaBusy, setSofaBusy] = useState(false)
   const [sofaError, setSofaError] = useState<string | null>(null)
-  const [pickingHrtf, setPickingHrtf] = useState(() => {
-    const wanted = hrtfTestWanted
-    hrtfTestWanted = false
-    return wanted
-  })
-  const hrtfCard = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (pickingHrtf) hrtfCard.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // §129: HRTF is one closed row under Immersion until opened; profiles are the people who listen here
+  const [hrtfOpen, setHrtfOpen] = useState(false)
+  const [naming, setNaming] = useState<{ id: string | null; name: string } | null>(null)
+  const [profileMenu, setProfileMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  const press = useLongPress()
   const sofaInputRef = useRef<HTMLInputElement | null>(null)
   const trackState = useHeadTracking()
   const [calibrating, setCalibrating] = useState(false)
-  // §106 A: rough estimation picked while earbuds with head sensors are connected: say Sensors would do better
-  const [sensorsHere, setSensorsHere] = useState(false)
-  useEffect(() => {
-    setSensorsHere(false)
-    if (spatial.headTracking !== 'rough' || !isAndroid()) return
-    let live = true
-    void findEarbuds().then((f) => live && setSensorsHere(f.length > 0), () => {})
-    return () => { live = false }
-  }, [spatial.headTracking])
   const closeCalibration = useCallback(() => setCalibrating(false), [])
   // §104 C: earbuds that were never calibrated get the calibration as soon as their tracking starts
   useEffect(() => {
     if (trackState.status === 'on' && spatial.headTracking === 'earbuds' && earbudsTracker()?.calibrated === false) setCalibrating(true)
   }, [trackState.status, spatial.headTracking])
-  const camKind: HeadTracking = isAndroid() ? 'phone-camera' : 'webcam'
-  // remember which source was picked, so switching head tracking back on brings it back
-  useEffect(() => {
-    if (spatial.headTracking !== 'off') try { localStorage.setItem(LAST_SOURCE_KEY, spatial.headTracking) } catch { /* not kept */ }
-  }, [spatial.headTracking])
 
   useEffect(() => onSpatialChange(setSpatialState), [])
 
@@ -203,9 +176,33 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
   }, [])
 
   const crossfeedOn = spatial.mode === 'crossfeed'
-  const speakersOn = spatial.mode === 'speakers' || spatial.mode === 'room' || spatial.mode === '360'
+  const showImmersion = part === 'all' || part === 'immersion'
+  const showCrossfeed = part === 'all' || part === 'spatial'
+  const speakersOn = spatial.mode === 'speakers' || spatial.mode === 'room' || spatial.mode === 'deep' || spatial.mode === '360'
+  // §128: turning Immersion on before an HRTF was ever chosen opens the by-ear test as a pop-up
+  const immersive = spatial.mode === 'speakers' || spatial.mode === 'room' || spatial.mode === 'deep'
+  const wasImmersive = useRef(immersive)
+  // the mode to go back to when the pop-up is closed without a choice: Immersion stays off until an HRTF is chosen
+  const beforeImmersion = useRef<SpatialMode>(immersive ? 'off' : spatial.mode)
+  const [askHrtf, setAskHrtf] = useState(() => {
+    const wanted = hrtfTestWanted
+    hrtfTestWanted = false
+    return wanted
+  })
+  // a listener switched to (or just added) who has no HRTF yet gets the test too
+  const lastProfile = useRef(spatial.activeProfile)
+  useEffect(() => {
+    const newListener = lastProfile.current !== spatial.activeProfile
+    if (immersive && (!wasImmersive.current || newListener) && !spatial.hrtfPicked && showImmersion) setAskHrtf(true)
+    if (!immersive) beforeImmersion.current = spatial.mode
+    wasImmersive.current = immersive
+    lastProfile.current = spatial.activeProfile
+  }, [immersive, spatial.hrtfPicked, spatial.mode, spatial.activeProfile, showImmersion])
+  const listener = spatial.profiles.find((p) => p.id === spatial.activeProfile)
+  const nameOf = (id: string) => hrirList.find((e) => e.id === id)?.name.replace('HUTUBS ', '') ?? id
+  const hrtfName = spatial.hrirId === IMPORTED_ID ? importedName ?? 'Your .sofa' : `${nameOf(spatial.baseId)}${spatial.blendPct > 0 ? ` + ${nameOf(spatial.hrirId)} ${spatial.blendPct}%` : ''}`
   // §119: 360 is tuned as a whole; while it plays, the Spatial tab's modes and crossfeed wait (HRTF and head stay open)
-  const locked = part === 'spatial' && spatial.mode === '360'
+  const locked = (part === 'spatial' || part === 'immersion') && spatial.mode === '360'
   const lockStyle = locked ? { opacity: 0.45, pointerEvents: 'none' as const } : undefined
   const xfAmount = spatial.xfAmount ?? DEFAULT_SPATIAL.xfAmount
   const xfAngle = spatial.xfAngle ?? DEFAULT_SPATIAL.xfAngle
@@ -213,8 +210,6 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
   const earResonancePct = spatial.earPct ?? DEFAULT_SPATIAL.earPct
   const xfParams = crossfeedParams(xfAmount, xfAngle, xfCutHz)
   const delayUs = xfParams ? Math.round((xfParams.delayS + 1 / (2 * Math.PI * xfCutHz)) * 1e6) : 0
-  const headCm = spatial.headCm ?? AVERAGE_HEAD_CM
-  const itdPct = Math.round((headCm / AVERAGE_HEAD_CM) * 100)
 
   const handleSofaUpload = async (file: File) => {
     setSofaBusy(true)
@@ -224,7 +219,7 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
       await saveStoredHrir(set)
       forgetHrirSet(IMPORTED_ID)
       setImportedName(set.name)
-      updateSpatial({ hrirId: IMPORTED_ID, mode: spatial.mode === 'off' ? 'speakers' : spatial.mode })
+      updateSpatial({ hrirId: IMPORTED_ID, hrtfPicked: true, mode: spatial.mode === 'off' ? spatial.immersionStyle : spatial.mode })
     } catch (e) {
       setSofaError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -246,8 +241,8 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
       <div className="ms-snd-head">
         <Icon name="surround_sound" />
         <div className="grow">
-          <h3>{part === 'tracking' ? '360 audio' : <>Spatial &amp; Crossfeed</>}</h3>
-          <p>{part === 'tracking' ? 'Sound all around you that stays put when you turn your head.' : 'Out-of-head stereo crossfeed, virtual speaker room stage, SOFA HRTF profiles, and head tracking.'}</p>
+          <h3>{part === 'tracking' ? '360 audio' : part === 'immersion' ? 'Immersion' : <>Spatial &amp; Crossfeed</>}</h3>
+          <p>{part === 'tracking' ? 'Sound all around you that stays put when you turn your head.' : part === 'immersion' ? 'Your music on virtual speakers through your HRTF, instead of inside your head.' : 'Out-of-head stereo crossfeed.'}</p>
         </div>
       </div>
       {/* the two halves are one setting: say when the other one is playing (owner, §115 F) */}
@@ -256,13 +251,16 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
           <button type="button" className="ms-btn text" onClick={() => updateSpatial({ mode: 'off', modeBeforeTracking: null })}>Turn off 360</button>
           {onOther && <button type="button" className="ms-btn text" onClick={onOther}>Open 360</button>}</p>
       )}
+      {part === 'spatial' && immersive && (
+        <p className="ms-tz-note warn">Immersion is on (Connected control). Turning crossfeed on replaces it.</p>
+      )}
       {part === 'tracking' && spatial.mode !== '360' && spatial.mode !== 'off' && (
-        <p className="ms-tz-note warn">{crossfeedOn ? 'Crossfeed' : 'Virtual speakers'} is on (Equalizer → Spatial). Turning 360 on replaces it.{onOther && <> <button type="button" className="ms-btn text" onClick={onOther}>Open</button></>}</p>
+        <p className="ms-tz-note warn">{crossfeedOn ? 'Crossfeed (Equalizer → Spatial)' : 'Immersion'} is on. Turning 360 on replaces it.{onOther && <> <button type="button" className="ms-btn text" onClick={onOther}>Open</button></>}</p>
       )}
       {part === 'tracking' && (
         <div className="ms-snd-row">
           <div className="ms-snd-switchline">
-            <div><b>360 audio</b><p className="ms-tz-note tight">Your HRTF and head size come from Equalizer → Spatial.</p></div>
+            <div><b>360 audio</b><p className="ms-tz-note tight">Your HRTF and head size come from Immersion.</p></div>
             <input type="checkbox" role="switch" aria-label="360 audio" className="ms-switch" checked={spatial.mode === '360'}
               onChange={(e) => updateSpatial({ mode: e.target.checked ? '360' : 'off', modeBeforeTracking: null })} />
           </div>
@@ -271,10 +269,10 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
       )}
 
       {/* Mode Selector */}
-      {part !== 'tracking' && <div className="ms-snd-row" style={lockStyle}>
+      {part === 'all' && <div className="ms-snd-row" style={lockStyle}>
         <small>Spatial stage mode</small>
         <div className="ms-tz-seg modes" role="radiogroup" aria-label="Spatial stage mode">
-          {SPATIAL_MODE_OPTS.filter((m) => part === 'all' || m.mode !== '360').map((m) => (
+          {SPATIAL_MODE_OPTS.map((m) => (
             <button
               type="button"
               key={m.mode}
@@ -282,7 +280,7 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
               aria-checked={spatial.mode === m.mode}
               className={spatial.mode === m.mode ? 'on' : ''}
               // a mode picked by hand is the one to keep: head tracking going off no longer brings back the old one
-              onClick={() => updateSpatial({ mode: m.mode, modeBeforeTracking: null })}
+              onClick={() => updateSpatial({ mode: m.mode, modeBeforeTracking: null, ...(m.mode === 'speakers' || m.mode === 'deep' ? { immersionStyle: m.mode } : {}) })}
               title={m.hint}
             >
               {m.label}
@@ -292,7 +290,7 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
       </div>}
 
       {/* 1. Crossfeed (CanOpener-style) */}
-      {part !== 'tracking' && <div className="ms-snd-row ms-snd-part" style={lockStyle}>
+      {showCrossfeed && <div className="ms-snd-row ms-snd-part" style={lockStyle}>
         <div className="ms-snd-switchline">
           <div>
             <b>Crossfeed (CanOpener-style)</b>
@@ -376,28 +374,28 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
       </div>}
 
       {/* 2. Virtual Speakers & HRTF */}
-      {part !== 'tracking' && <div className="ms-snd-row ms-snd-part">
+      {showImmersion && <div className="ms-snd-row ms-snd-part">
         <div className="ms-snd-switchline" style={lockStyle}>
           <div>
-            <b>Virtual Speaker Stage &amp; HRTF</b>
-            <p className="ms-tz-note tight">
-              Binaural HRIR convolution placing virtual studio monitors in front of you with optional room acoustics.
-            </p>
+            <b>Immersion</b>
+            {part !== 'immersion' && <p className="ms-tz-note tight">
+              Your music on virtual speakers through your HRTF, instead of inside your head.
+            </p>}
           </div>
           <input
             type="checkbox"
             role="switch"
-            aria-label="Enable Virtual Speaker Stage"
+            aria-label="Immersion"
             className="ms-switch"
             checked={speakersOn}
-            onChange={(e) => updateSpatial({ mode: e.target.checked ? 'speakers' : 'off' })}
+            onChange={(e) => updateSpatial({ mode: e.target.checked ? spatial.immersionStyle : 'off' })}
           />
         </div>
 
-        {/* Room / Speaker angle & distance presets */}
-        <div className="ms-snd-row" style={lockStyle}>
-          <small>Room / speaker angle &amp; distance preset</small>
-          <div className="ms-snd-targets" role="radiogroup" aria-label="Speaker stage presets">
+        {/* §128 R1.5: Immersion's choice, shown while it's on */}
+        {speakersOn && spatial.mode !== '360' && <div className="ms-snd-row" style={lockStyle}>
+          <small>Immersion style</small>
+          <div className="ms-snd-targets" role="radiogroup" aria-label="Immersion style">
             {STAGE_PRESETS.map((p) => {
               const active = speakersOn && spatial.mode === p.mode
               return (
@@ -408,7 +406,7 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
                   aria-checked={active}
                   className={`ms-snd-target${active ? ' on' : ''}`}
                   onClick={() => {
-                    updateSpatial({ mode: p.mode })
+                    updateSpatial({ mode: p.mode, immersionStyle: p.mode })
                   }}
                 >
                   <b>{p.label}</b>
@@ -417,48 +415,106 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
               )
             })}
           </div>
-        </div>
+        </div>}
 
-        {/* SOFA HRTF Profile Selector */}
-        <div className="ms-snd-row" ref={hrtfCard}>
-          {/* §107 G: the by-ear test, up front: which of two sounds comes from in front of you */}
-          <button type="button" className={`ms-hrtf-find${pickingHrtf ? ' open' : ''}`} aria-expanded={pickingHrtf} onClick={() => setPickingHrtf((v) => !v)}>
-            <Icon name="hearing" size={30} />
-            <span className="grow">
-              <b>Find your HRTF</b>
-              <small>Yours: {hrirList.find((e) => e.id === spatial.hrirId)?.name ?? (spatial.hrirId === IMPORTED_ID && importedName ? importedName : 'Generic')}</small>
-            </span>
-            <Icon name={pickingHrtf ? 'expand_less' : 'arrow_forward'} size={24} />
-          </button>
-          {pickingHrtf && (
-            <div className="ms-hrtf-test">
-              <HrtfPicker
-                player={appPlayer()}
-                library={[]}
-                manifest={{ categories: {} as never, songs: [] }}
-                loadClip={hrtfTestClip}
-                hrirId={spatial.hrirId}
-                onPick={(id) => {
-                  updateSpatial({ hrirId: id })
-                  setPickingHrtf(false)
-                }}
-              />
-            </div>
-          )}
-          <small>HRTF profile</small>
+        {/* §134: the sound cards (the main control) and "Find your sound", then the three sliders */}
+        {speakersOn && spatial.mode !== '360' && <div className="ms-snd-row" style={lockStyle}>
+          <small>Sound</small>
+          <div className="ms-snd-targets ms-sound-cards" role="radiogroup" aria-label="Sound">
+            {SOUND_PRESETS.map((p) => {
+              const on = presetOf(spatial)?.id === p.id
+              return (
+                <button type="button" key={p.id} role="radio" aria-checked={on} className={`ms-snd-target${on ? ' on' : ''}`} onClick={() => applyPreset(p, spatial)}>
+                  <b>{p.label}</b>
+                  <small>{p.note}</small>
+                </button>
+              )
+            })}
+            <button type="button" className="ms-snd-target find" onClick={() => setAskHrtf(true)}>
+              <Icon name="hearing" size={26} />
+              <b>Find your sound</b>
+              <small>A 2½-minute test by ear</small>
+            </button>
+          </div>
+        </div>}
+        {speakersOn && <div className="ms-snd-row">
+          <TuneSliders spatial={spatial} />
+        </div>}
+
+        {askHrtf && (
+          <Dialog
+            title="Find your sound"
+            onClose={() => {
+              setAskHrtf(false)
+              if (!loadSpatial().hrtfPicked) updateSpatial({ mode: beforeImmersion.current, modeBeforeTracking: null })
+            }}
+            footer={<button type="button" className="ms-btn text" onClick={() => { updateSpatial({ hrtfPicked: true }); setAskHrtf(false) }}>Keep my sound</button>}
+          >
+            <HrtfPicker
+              player={appPlayer()}
+              library={[]}
+              manifest={{ categories: {} as never, songs: [] }}
+              loadClip={hrtfTestClip}
+              onPick={() => setAskHrtf(false)}
+            />
+          </Dialog>
+        )}
+
+        {/* §129: HRTF belongs to Immersion: one closed row with who's listening, opened for the details */}
+        {speakersOn && (
+          <div className="ms-snd-row">
+            <button type="button" className={`ms-hrtf-find${hrtfOpen ? ' open' : ''}`} aria-expanded={hrtfOpen} onClick={() => setHrtfOpen((v) => !v)}>
+              <Icon name="hearing" size={30} />
+              <span className="grow">
+                <b>Advanced</b>
+                <small>{listener?.name ?? 'You'} · {hrtfName}</small>
+              </span>
+              <Icon name={hrtfOpen ? 'expand_less' : 'expand_more'} size={24} />
+            </button>
+          </div>
+        )}
+
+        {speakersOn && hrtfOpen && <div className="ms-snd-row">
+          <small>Who's listening</small>
+          <div className="ms-chips" role="radiogroup" aria-label="Who's listening">
+            {spatial.profiles.map((p) => (
+              <button
+                type="button"
+                key={p.id}
+                role="radio"
+                aria-checked={p.id === spatial.activeProfile}
+                className={`ms-chip big${p.id === spatial.activeProfile ? ' on' : ''}`}
+                onClick={() => switchProfile(p.id)}
+                {...press((x, y) => setProfileMenu({ id: p.id, x, y }))}
+              >
+                {p.name}
+              </button>
+            ))}
+            <button type="button" className="ms-chip big" onClick={() => setNaming({ id: null, name: '' })}>
+              <Icon name="person_add" size={18} /> Add
+            </button>
+          </div>
+        </div>}
+
+        {speakersOn && hrtfOpen && <div className="ms-snd-row">
+          <small>Heads</small>
           <div className="ms-snd-hrtf">
             <PickSheet
-              label="HRTF Profile"
-              title="HRTF profile"
+              label="Heads"
+              title="Heads"
               className="ms-snd-select"
-              value={spatial.hrirId}
+              value={spatial.hrirId === IMPORTED_ID || spatial.blendPct >= 50 ? spatial.hrirId : spatial.baseId}
               onPick={(v) => {
-                if (v === 'find') setPickingHrtf(true)
-                else updateSpatial({ hrirId: v, mode: speakersOn ? spatial.mode : 'speakers' })
+                const mode = speakersOn ? spatial.mode : 'speakers'
+                if (v === 'find') setAskHrtf(true)
+                // §134: a clean head is the base; real ears are blended in (all the way if they weren't yet)
+                else if (isBaseId(v)) updateSpatial({ baseId: v, blendPct: 0, hrirId: spatial.hrirId === IMPORTED_ID ? DEFAULT_SPATIAL.hrirId : spatial.hrirId, hrtfPicked: true, mode })
+                else updateSpatial({ hrirId: v, blendPct: v === IMPORTED_ID ? spatial.blendPct : spatial.blendPct || 100, hrtfPicked: true, mode })
               }}
               groups={[
-                { options: [{ value: 'find', label: 'Find your HRTF', note: 'A short blind test by ear', icon: 'hearing' }] },
-                { title: 'Measured heads', options: hrirList.map((e) => ({ value: e.id, label: e.name, note: e.source })) },
+                { options: [{ value: 'find', label: 'Find your sound', note: 'A short blind test by ear', icon: 'hearing' }] },
+                { title: 'Clean heads', options: hrirList.filter((e) => isBaseId(e.id)).map((e) => ({ value: e.id, label: e.name, note: e.source })) },
+                { title: 'Real ears', options: hrirList.filter((e) => !isBaseId(e.id)).map((e) => ({ value: e.id, label: e.name, note: e.source })) },
                 { title: 'Imported', options: importedName ? [{ value: IMPORTED_ID, label: importedName, note: 'Your .sofa file', icon: 'upload_file' }] : [] },
               ]}
             />
@@ -489,34 +545,47 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
             )}
           </div>
           {sofaError && <p className="ms-tz-note danger">{sofaError}</p>}
-        </div>
+        </div>}
 
-        {/* Head Size (cm / ITD scale) & Ear Canal Resonance compensation */}
-        <div className="ms-snd-grid">
-          <div className="ms-snd-row">
-            <small>
-              Head size (ITD scale) <b>{headCm.toFixed(1)} cm ({itdPct}% ITD)</b>
-              {Math.abs(headCm - AVERAGE_HEAD_CM) >= 0.05 && (
+        {profileMenu && (
+          <Menu
+            x={profileMenu.x}
+            y={profileMenu.y}
+            onClose={() => setProfileMenu(null)}
+            items={[
+              { label: 'Rename', icon: 'edit', onSelect: () => setNaming({ id: profileMenu.id, name: spatial.profiles.find((p) => p.id === profileMenu.id)?.name ?? '' }) },
+              ...(spatial.profiles.length > 1 ? [{ label: 'Delete', icon: 'delete', danger: true, onSelect: () => deleteProfile(profileMenu.id) }] : []),
+            ]}
+          />
+        )}
+        {naming && (
+          <Dialog
+            title={naming.id ? 'Rename listener' : 'Who is listening?'}
+            onClose={() => setNaming(null)}
+            footer={
+              <>
+                <button type="button" className="ms-btn text" onClick={() => setNaming(null)}>Cancel</button>
                 <button
                   type="button"
-                  className="ms-btn text ms-snd-reset"
-                  onClick={() => updateSpatial({ headCm: AVERAGE_HEAD_CM })}
+                  className="ms-btn primary"
+                  disabled={!naming.name.trim()}
+                  onClick={() => {
+                    if (naming.id) renameProfile(naming.id, naming.name)
+                    else addProfile(naming.name)
+                    setNaming(null)
+                  }}
                 >
-                  Reset (15.2 cm)
+                  {naming.id ? 'Save' : 'Add'}
                 </button>
-              )}
-            </small>
-            <Slider thick
-              min={HEAD_CM_MIN}
-              max={HEAD_CM_MAX}
-              step={0.1}
-              value={headCm}
-              label="Head width in cm"
-              onChange={(v) => updateSpatial({ headCm: v })}
-            />
-            <p className="ms-tz-note">Scales inter-aural time delay (Woodworth spherical head model) to match your ear-to-ear width.</p>
-          </div>
+              </>
+            }
+          >
+            <input className="ms-input filled" aria-label="Name" placeholder="Name" maxLength={24} autoFocus value={naming.name} onChange={(e) => setNaming({ ...naming, name: e.target.value })} />
+          </Dialog>
+        )}
 
+        {/* Ear canal resonance compensation (the head width is the Width slider above, §134) */}
+        {speakersOn && hrtfOpen && <div className="ms-snd-grid">
           <div className="ms-snd-row">
             <small>
               Ear canal resonance compensation <b>{earResonancePct}%</b>
@@ -533,16 +602,16 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
             />
             <p className="ms-tz-note">Removes double pinna/ear-canal gain (~3 kHz shout) when convolving Harman-tuned earphones with HRIRs.</p>
           </div>
-        </div>
+        </div>}
 
       </div>}
 
-      {/* Head Tracking (camera / sensor toggle): on the 360 screen (§119) */}
-      {part !== 'spatial' && <div className="ms-snd-row ms-snd-part">
+      {/* Head Tracking (the earbuds' own sensors, §128): on the 360 screen (§119) */}
+      {(part === 'all' || part === 'tracking') && <div className="ms-snd-row ms-snd-part">
         <div className="ms-snd-row">
           <div className="ms-snd-switchline">
             <div>
-              <b>Head Tracking{spatial.headTracking !== 'off' ? ` (${SOURCE_LABEL[spatial.headTracking]})` : ''}</b>
+              <b>Head Tracking</b>
               <p className="ms-tz-note tight">
                 Keeps the virtual speakers anchored in the room when you turn your head (±60° smooth convolver crossfade).
               </p>
@@ -557,10 +626,9 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
                 updateSpatial(
                   e.target.checked
                     ? {
-                        // back on: the source used last (sensors, camera or rough), not always the camera
-                        headTracking: lastSource() ?? camKind,
+                        headTracking: 'earbuds',
                         // tracking needs speakers to turn: Crossfeed / Off move to Speakers, and come back when it's off
-                        ...(speakersOn ? {} : { mode: 'speakers' as const, modeBeforeTracking: spatial.mode }),
+                        ...(speakersOn ? {} : { mode: spatial.immersionStyle, modeBeforeTracking: spatial.mode }),
                       }
                     : { headTracking: 'off', ...(spatial.modeBeforeTracking ? { mode: spatial.modeBeforeTracking, modeBeforeTracking: null } : {}) },
                 )
@@ -568,24 +636,14 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
             />
           </div>
           {spatial.headTracking !== 'off' && (
-            <div className="ms-tz-seg" role="radiogroup" aria-label="Head tracking source">
-              {((isAndroid() ? ['earbuds', camKind, 'rough'] : [camKind, 'rough']) as HeadTracking[]).map((k) => [k, SOURCE_LABEL[k]] as const).map(([k, label]) => (
-                <button type="button" key={k} role="radio" aria-checked={spatial.headTracking === k} className={spatial.headTracking === k ? 'on' : ''} onClick={() => updateSpatial({ headTracking: k })}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-          {/* rough estimation follows nothing: no yaw, recentre or front-follows */}
-          {spatial.headTracking !== 'off' && spatial.headTracking !== 'rough' && (
             <div className="ms-snd-track">
               <span className="ms-set-badge">
                 {trackState.status === 'starting'
-                  ? (spatial.headTracking === 'earbuds' ? 'Connecting to the earbuds…' : 'Starting camera…')
+                  ? 'Connecting to the earbuds…'
                   : trackState.status === 'on'
                     ? trackState.face
                       ? `Yaw ${trackState.yaw >= 0 ? `+${Math.round(trackState.yaw)}` : Math.round(trackState.yaw)}°`
-                      : spatial.headTracking === 'earbuds' ? 'Earbuds not in the ears' : 'No face in view — centering'
+                      : 'Earbuds not in the ears'
                     : 'Standby'}
               </span>
               {trackState.status === 'on' && (
@@ -593,7 +651,7 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
                   Recentre straight ahead
                 </button>
               )}
-              {trackState.status === 'on' && spatial.headTracking === 'earbuds' && (
+              {trackState.status === 'on' && (
                 <button type="button" className="ms-btn text" onClick={() => setCalibrating(true)}>
                   Calibrate earbuds
                 </button>
@@ -608,10 +666,7 @@ export function SpatialCrossfeedSection({ part = 'all', onOther }: { part?: 'all
               </label>
             </div>
           )}
-          {spatial.headTracking === 'rough' && (trackState.error === NO_HEAD_SENSORS || sensorsHere) && (
-            <p className="ms-tz-note">{trackState.error === NO_HEAD_SENSORS ? `${NO_HEAD_SENSORS} Rough estimation keeps the speakers in front of you.` : 'Your earbuds can track your head: Sensors gives a better result.'}</p>
-          )}
-          {trackState.error && trackState.error !== NO_HEAD_SENSORS && <p className="ms-tz-note danger">{trackState.error}</p>}
+          {trackState.error && <p className="ms-tz-note danger">{trackState.error}</p>}
         </div>
       </div>}
     </section>

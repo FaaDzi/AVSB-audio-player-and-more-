@@ -13,6 +13,7 @@ import argparse
 import datetime
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -98,6 +99,29 @@ def pick(model, results):
     return best
 
 
+def brave_search(key, q):
+    body = get(f"{API}?{urllib.parse.urlencode({'q': q, 'count': 20, 'safesearch': 'strict'})}",
+               {"Accept": "application/json", "X-Subscription-Token": key})
+    time.sleep(1.1)  # free plan: 1 request per second
+    return json.loads(body).get("results", [])
+
+
+def tavily_search(key, q):
+    """Tavily's images in Brave's result shape: the description stands in for the title, the image for its thumbnail."""
+    req = urllib.request.Request("https://api.tavily.com/search", method="POST",
+                                 data=json.dumps({"query": q, "include_images": True, "include_image_descriptions": True, "max_results": 5}).encode(),
+                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        images = json.loads(r.read()).get("images", [])
+    out = []
+    for im in images:
+        url = im if isinstance(im, str) else im.get("url", "")
+        desc = "" if isinstance(im, str) else (im.get("description") or "")
+        if url:
+            out.append({"title": desc, "url": url, "thumbnail": {"src": url}})
+    return out
+
+
 def main():
     global LOG
     ap = argparse.ArgumentParser()
@@ -106,10 +130,12 @@ def main():
     ap.add_argument("--task-name")
     args = ap.parse_args()
     LOG = args.log
-    if not KEY_FILE.exists():
-        say(f"no API key: put your Brave Search API key in {KEY_FILE}")
+    # §131: Tavily as a fallback backend; its key comes from the environment only, never a file in this project
+    tavily = os.environ.get("TAVILY_API_KEY", "").strip()
+    if not KEY_FILE.exists() and not tavily:
+        say(f"no API key: put your Brave Search API key in {KEY_FILE} (or set TAVILY_API_KEY)")
         return
-    key = KEY_FILE.read_text(encoding="utf-8").strip()
+    key = KEY_FILE.read_text(encoding="utf-8").strip() if KEY_FILE.exists() else ""
     state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {"tried": {}}
     found = json.loads(SEARCHED.read_text(encoding="utf-8")) if SEARCHED.exists() else {}
     todo = [m for m in queue() if m["name"] not in state["tried"]]
@@ -126,13 +152,10 @@ def main():
     for m in todo[: args.budget]:
         q = f"{m['name']} IEM"
         try:
-            body = get(f"{API}?{urllib.parse.urlencode({'q': q, 'count': 20, 'safesearch': 'strict'})}",
-                       {"Accept": "application/json", "X-Subscription-Token": key})
+            results = tavily_search(tavily, q) if not key else brave_search(key, q)
         except urllib.error.HTTPError as e:
             say(f"API error {e.code} on '{q}'; stopping this run")
             break
-        time.sleep(1.1)  # free plan: 1 request per second
-        results = json.loads(body).get("results", [])
         r = pick(m["name"], results)
         state["tried"][m["name"]] = "found" if r else "none"
         if r:

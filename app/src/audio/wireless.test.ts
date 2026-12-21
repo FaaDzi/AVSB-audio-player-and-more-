@@ -36,6 +36,7 @@ describe('wireless earbuds', () => {
       'Sony WI-C100',
       'JBL Tune 110BT',
       'Apple Powerbeats Pro',
+      'Moondrop Sparxie (Moondrop Sparxie ANC DEF)',
     ])
       expect(isWirelessName(n), n).toBe(true)
   })

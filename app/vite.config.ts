@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { copyFileSync, createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -7,37 +7,6 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
-
-/**
- * Head tracking (plan §32 phase 4) runs MediaPipe offline: copy its ES-module WASM build from
- * node_modules into public/mediapipe/wasm/ and fetch the face model once if it isn't there yet.
- */
-function mediapipeAssets(): Plugin {
-  return {
-    name: 'mediapipe-assets',
-    async buildStart() {
-      const src = join(here, 'node_modules', '@mediapipe', 'tasks-vision', 'wasm')
-      const out = join(here, 'public', 'mediapipe')
-      mkdirSync(join(out, 'wasm'), { recursive: true })
-      for (const f of ['vision_wasm_module_internal.js', 'vision_wasm_module_internal.wasm']) {
-        const from = join(src, f)
-        const to = join(out, 'wasm', f)
-        if (!existsSync(to) || statSync(to).size !== statSync(from).size) copyFileSync(from, to)
-      }
-      const model = join(out, 'face_landmarker.task')
-      if (existsSync(model)) return
-      try {
-        const res = await fetch(MODEL_URL)
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        writeFileSync(model, Buffer.from(await res.arrayBuffer()))
-      } catch (e) {
-        this.warn(`face_landmarker.task missing and could not be downloaded (${String(e)}); head tracking won't load`)
-      }
-    },
-  }
-}
-
 /**
  * Dynamic Color for the new shell while it runs on the dev server: reports Windows' accent colour, which follows
  * the wallpaper when Windows is set to choose it. Electron gets this from systemPreferences once the shell moves there.
@@ -132,7 +101,7 @@ function shellHost(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), mediapipeAssets(), shellHost()],
+  plugins: [react(), shellHost()],
   server: {
     // the Android build (Gradle output, the 1 GB APK) must not trigger reloads or lock-file errors
     watch: { ignored: ['**/android/**', '**/dist-android/**', '**/release/**'] },

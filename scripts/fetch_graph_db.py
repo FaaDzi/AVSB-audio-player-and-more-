@@ -17,6 +17,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # sibling modules under python -I
+from names import file_safe  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 SITES = {
     # name: (phone book URL, measurement directory URL)
@@ -50,7 +53,7 @@ def fetch_db(out: Path, book_url: str, data_url: str, quiet: bool = False):
     done = missing = 0
     for i, f in enumerate(files):
         for ch in ("L", "R"):
-            dest = out / "fr" / f"{f} {ch}.txt"
+            dest = out / "fr" / file_safe(f"{f} {ch}.txt")
             if dest.exists():
                 continue
             try:

@@ -1,15 +1,17 @@
 // §117: Settings → Wireless control. One page for every pair: the same cards, filled from what the pair can do
 // (wireless/capabilities.ts). Options it lacks are left out; capabilities it lacks are greyed with the reason.
 // Every change is shown once the pair itself confirms it (the native drivers wait for its answer).
+import { presetOf } from './TuneSliders'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { loadSpatial, onSpatialChange } from '../../spatial/settings'
 import { AudioRoute, type BluetoothCodec } from '../../audio/speakerGuard'
-import { askBuds, findWireless, GAIA_QUESTIONS, probeBuds, readWireless, setWireless, type WirelessPair } from '../../headtrack/buds'
+import { askBuds, findEarbuds, findWireless, GAIA_QUESTIONS, probeBuds, readWireless, setWireless, type WirelessPair } from '../../headtrack/buds'
 import { isAndroid } from '../../platform'
 import { capsFor, nearestStop, noiseLabel, noiseStops, placeholderPositions, stopIndex, stopPositions, type Noise, type WirelessState, type Why } from '../../wireless/capabilities'
 import { useShell } from '../context'
 import { getSetting, setSetting, useSettings } from '../settings/store'
 import { logLine } from '../logs'
+import { setNoiseAnc } from '../eqStudio'
 import { Icon } from '../ui'
 import { ListeningList } from './ListeningList'
 import { NoiseScene } from './NoiseScene'
@@ -17,7 +19,8 @@ import { SpatialCrossfeedSection } from './SoundSection'
 
 // loadSpatial reads storage each call: keep one object per change so React's store check stays stable
 let spatialSnap = loadSpatial()
-const onSpatialChangeStore = (cb: () => void) => onSpatialChange((s) => { spatialSnap = s; cb() })
+// re-read on subscribe: a change made while no row was showing (Immersion is turned on in its own page) is not missed
+const onSpatialChangeStore = (cb: () => void) => { spatialSnap = loadSpatial(); return onSpatialChange((s) => { spatialSnap = s; cb() }) }
 const WHY: Record<Why, string> = {
   'open-ear': 'Open-ear: there is nothing to seal out noise',
   buttons: 'Set on the earbuds themselves',
@@ -51,6 +54,29 @@ function Switch({ label, icon, on, onChange, disabled, why }: { label: string; i
   )
 }
 
+/** §130: the Immersion screen (Connected control → Immersion), beside 360. */
+export function ImmersionPage() {
+  const { go } = useShell()
+  return <SpatialCrossfeedSection part="immersion" onOther={() => go({ page: 'settings', section: 'spatial-360' })} />
+}
+
+/** §130: Immersion needs no head sensors, so its row is always here, above 360. */
+function ImmersionRow() {
+  const { go } = useShell()
+  const spatial = useSyncExternalStore(onSpatialChangeStore, () => spatialSnap)
+  const on = spatial.mode === 'speakers' || spatial.mode === 'deep' || spatial.mode === 'room'
+  const style = spatial.mode === 'deep' ? 'Deep' : 'Narrow'
+  const sound = presetOf(spatial)?.label ?? 'Tuned'
+  const who = spatial.profiles.find((p) => p.id === spatial.activeProfile)?.name ?? 'You'
+  return (
+    <button type="button" className={`ms-wl-preset${on ? ' on' : ''}`} onClick={() => go({ page: 'settings', section: 'spatial-immersion' })}>
+      <Icon name="surround_sound" size={22} />
+      <span className="ms-wl-preset-text"><b>Immersion</b><small>{on ? `On · ${style} · ${sound} · ${who}` : 'Off'}</small></span>
+      <Icon name="chevron_right" size={22} />
+    </button>
+  )
+}
+
 /** §119: the 360 screen (Settings → Wireless control → 360 audio). */
 export function Spatial360Page() {
   const { go } = useShell()
@@ -67,11 +93,20 @@ function OtherAppsEq() {
   )
 }
 
-function Spatial360Row() {
+/** §128: 360 only for gear with its own head sensors (phone only); while it's on, the row stays so it can be turned off. */
+function Spatial360Row({ seen }: { seen: unknown }) {
   const { go } = useShell()
   const spatial = useSyncExternalStore(onSpatialChangeStore, () => spatialSnap)
   const on = spatial.mode === '360'
-  const source = { off: 'no head tracking', earbuds: 'earbud sensors', 'phone-camera': 'camera', webcam: 'camera', rough: 'rough estimation' }[spatial.headTracking]
+  const [sensors, setSensors] = useState(false)
+  useEffect(() => {
+    if (!isAndroid()) return
+    let live = true
+    void findEarbuds().then((f) => live && setSensors(f.length > 0), () => {})
+    return () => { live = false }
+  }, [seen])
+  if (!sensors && !on) return null
+  const source = spatial.headTracking === 'earbuds' ? 'head tracking' : 'no head tracking'
   return (
     <button type="button" className={`ms-wl-preset${on ? ' on' : ''}`} onClick={() => go({ page: 'settings', section: 'spatial-360' })}>
       <Icon name="360" size={22} />
@@ -122,6 +157,10 @@ export function WirelessControl() {
     }, 2500)
     return () => { live = false; window.clearTimeout(again) }
   }, [pair])
+
+  // §133: the EQ follows the noise mode where the gear was measured both ways (eqStudio.ts noiseVariant)
+  const noiseMode = state.noise?.mode
+  useEffect(() => { if (noiseMode !== undefined) setNoiseAnc(noiseMode === 1 ? 'on' : 'off') }, [noiseMode])
 
   const fail = useCallback((e: unknown) => showToast(`${pair?.name ?? 'Earbuds'}: ${e instanceof Error ? e.message : String(e)}`), [pair, showToast])
   const merge = (s: WirelessState) => setState((old) => ({ ...old, ...s, noise: s.noise ? { ...old.noise, ...s.noise } : old.noise }))
@@ -185,8 +224,8 @@ export function WirelessControl() {
     return Promise.resolve()
   }
 
-  // §119: 360 belongs to the gear on your head: a row here opens its own screen (PC and phone)
-  const stage = <><Spatial360Row /><OtherAppsEq /></>
+  // §119: 360 belongs to the gear on your head: a row here opens its own screen
+  const stage = <><ImmersionRow /><Spatial360Row seen={pairs} /><OtherAppsEq /></>
   // earbud controls need the phone's Bluetooth; the PC shows the 360 part only
   if (!isAndroid()) return <div className="ms-wl">{stage}</div>
   if (!pair || !caps) {

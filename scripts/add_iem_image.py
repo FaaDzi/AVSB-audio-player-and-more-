@@ -30,7 +30,7 @@ def add_image(iem_id: str, image_url: str, source_name: str, source_url: str, ti
     headers = {
         "User-Agent": UA,
         "Referer": source_url if source_url else f"https://{netloc}/",
-        "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "Accept": "image/webp,image/png,image/jpeg;q=0.9,*/*;q=0.5",  # no AVIF: Pillow cannot open it
     }
     
     # Try 1: standard opener with cookies
@@ -117,7 +117,7 @@ def add_image(iem_id: str, image_url: str, source_name: str, source_url: str, ti
         "title": title or iem_id,
     }
 
-    SEARCH_JSON.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    SEARCH_JSON.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")  # the file is stored with LF
     print(f"Successfully added image for {iem_id} ({dest.stat().st_size // 1024} KB)")
     return True
 

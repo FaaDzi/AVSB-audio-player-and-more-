@@ -43,3 +43,8 @@ def jay_keys(name: str) -> list[str]:
     """Candidate keys for a name from Jay's sheet, strictest first."""
     cleaned = re.sub(FILLER, "", name, flags=re.I)
     return list(dict.fromkeys([key(name), key(cleaned)]))
+
+
+def file_safe(name: str) -> str:
+    """§131: a measurement's file name as Windows can save it (some labs use * or ? in names)."""
+    return re.sub(r'[<>:"/\\|?*]', "_", name)

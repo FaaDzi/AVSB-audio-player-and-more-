@@ -74,7 +74,7 @@ export interface HrirIndexEntry {
   id: string
   name: string
   source: string
-  /** The group head it's compared under in the picker's second round (knockout.ts twoRounds). */
+  /** Its group head (scripts/build_hrirs.py); §134 "Find your sound" compares the real-ear group heads. */
   group?: string
 }
 

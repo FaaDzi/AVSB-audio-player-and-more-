@@ -12,6 +12,7 @@ import {
   roomResponse,
   speakerIndices,
   speakerMatchGains,
+  speakerMonoGain,
 } from './stage'
 import type { HrirSet } from './types'
 
@@ -101,6 +102,11 @@ describe('virtual speakers and room', () => {
       return { left, right }
     }),
   }
+  it('§133: the Deep bass bypass level is the speakers’ centred level, ear correction included', () => {
+    // each ear hears both speakers: 0.85 (near) + 0.55 (far), nearly in phase at 20 Hz
+    expect(speakerMonoGain(set, 20)).toBeCloseTo(1.4, 2)
+    expect(speakerMonoGain(set, 20, () => 0.25)).toBeCloseTo(0.7, 2)
+  })
   it('builds a room that starts after the direct sound and decays', () => {
     const r = roomResponse(set, 0)
     expect(r.left.length).toBe(Math.round(0.32 * fs))
@@ -116,6 +122,14 @@ describe('virtual speakers and room', () => {
     const g = speakerMatchGains(set, [roomResponse(set, 0), roomResponse(set, 1)])
     expect(g.speakers).toBeGreaterThan(0.3)
     expect(g.room).toBeLessThan(g.speakers)
+  })
+  it('§134: a part of the room is turned down part of the way', () => {
+    const rooms = [roomResponse(set, 0), roomResponse(set, 1)] as [ReturnType<typeof roomResponse>, ReturnType<typeof roomResponse>]
+    const all = speakerMatchGains(set, rooms)
+    const half = speakerMatchGains(set, rooms, undefined, 0.5).room
+    expect(half).toBeLessThan(all.speakers)
+    expect(half).toBeGreaterThan(all.room)
+    expect(speakerMatchGains(set, rooms, undefined, 0).room).toBe(all.speakers)
   })
 })
 

@@ -1,7 +1,9 @@
 import { openHrtfTestOnArrival, SpatialCrossfeedSection } from '../sound/SoundSection'
 import { version } from '../../../package.json'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { saveFile } from '../../platform'
+import { isAndroid, saveFile } from '../../platform'
+import { runEqProbe } from '../sound/eqProbe' // TEMP §128 R1.1
+import { useLibrary } from '../library'
 import { createPortal } from 'react-dom'
 import { Chip, Dialog, Icon, IconButton, Menu, PickSheet, useLongPress } from '../ui'
 import { useShell } from '../context'
@@ -27,7 +29,7 @@ import { kindOfIem } from '../../data/catalog'
 import { DevicePickerModal } from '../sound/AudioProfileSheet'
 import { getSetting, setSetting, useSettings } from './store'
 import { chainDb, type Biquad } from '../../eq/biquad'
-import { clearCrash, clearLogs, lastCrash, useLogs } from '../logs'
+import { clearCrash, clearLogs, lastCrash, logLine, useLogs } from '../logs'
 import { host, type AppProcessMetric } from '../host'
 import { PROVIDERS } from '../metadata'
 import { hearingNote, loadHearing, saveHearing, summarise } from '../../hearing/hearing'
@@ -959,7 +961,7 @@ export function Equalizer() {
                 onLab={(patch) => setLab(activeGear, patch)}
                 onApply={applyAuto}
                 onPickGear={() => go({ page: 'settings', section: 'gear' })}
-                onPickHrtf={() => { openHrtfTestOnArrival(); go({ page: 'settings', section: 'spatial' }) }}
+                onPickHrtf={() => { openHrtfTestOnArrival(); go({ page: 'settings', section: 'spatial-immersion' }) }}
                 warmth={warmth}
                 onWarmth={setWarmth}
               />
@@ -1227,7 +1229,8 @@ export function Storage() {
 const LEVELS = ['ALL', 'DEBUG', 'INFO', 'WARN', 'ERROR']
 
 export function Logs() {
-  const { showToast } = useShell()
+  const { showToast, play, setPlaying } = useShell()
+  const library = useLibrary()
   const [level, setLevel] = useState('ALL')
   const [query, setQuery] = useState('')
   const logs = useLogs()
@@ -1347,6 +1350,8 @@ export function Logs() {
       {moreMenu && <Menu x={moreMenu.x} y={moreMenu.y} onClose={() => setMoreMenu(null)} items={[
         { label: 'Share logs', icon: 'share', onSelect: () => showToast('Sharing does nothing in this layout build') },
         { label: 'Clear logs', icon: 'delete', onSelect: clearLogs },
+        // TEMP §128 R1.1: EQ-in-other-apps measurement; remove before 1.1.6 stable
+        ...(isAndroid() ? [{ label: 'EQ measurement (temporary)', icon: 'graphic_eq', onSelect: () => { void runEqProbe(library, play, setPlaying, showToast).catch((e: unknown) => { logLine('ERROR', 'EQ', `Probe: ${String(e)}`); showToast(`Measurement stopped: ${String(e)}`) }) } }] : []),
       ]} />}
     </>
   )
@@ -1380,7 +1385,7 @@ const CREDITS: [icon: string, what: string, who: string][] = [
   ['tune', 'Target curves', 'Harman, IEF Neutral (Crinacle), JM-1 and the other targets by their authors'],
   ['photo_library', 'Product photos', 'The shops and makers named under each photo (Linsoul, HiFiGo, Audio46, Headphone Zone, Apos and others), with a link to the page it came from'],
   ['hearing', 'Ear-tip guide', 'Fernanda Gunsan and Jay Audio'],
-  ['surround_sound', 'Virtual speakers', 'HUTUBS head-related transfer functions, TU Berlin (CC BY 4.0)'],
+  ['surround_sound', 'Virtual speakers', 'HUTUBS head-related transfer functions, TU Berlin (CC BY 4.0); SADIE II KU100, University of York (Apache-2.0)'],
   ['lyrics', 'Lyrics and song details', 'LRCLIB, MusicBrainz, Cover Art Archive, Deezer and iTunes Search'],
   ['music_note', 'Sound effects and transition videos', 'Sounds by Pixabay creators (Pixabay Content License); videos from Vecteezy. Each one is listed in the source'],
   ['code', 'Built with', 'Electron, Capacitor, React, iroh, FFmpeg, MediaPipe, kuromoji'],

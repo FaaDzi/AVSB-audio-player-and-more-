@@ -33,9 +33,9 @@ export class ABPlayer {
   private loop: [number, number] | null = null
   active = 0
 
-  // 'playback' asks for the larger output buffer music players use: the FIR, HRTF and room convolvers
-  // then have room to finish each block on a phone instead of underrunning into crackles
-  constructor(ctx = new AudioContext({ latencyHint: 'playback' })) {
+  // a 100 ms output buffer (§135: 'playback' gave only 21 ms on the phone): the FIR, HRTF and room convolvers
+  // then have room to finish each block instead of underrunning into crackles
+  constructor(ctx = new AudioContext({ latencyHint: 0.1 })) {
     this.ctx = ctx
     registerAudioContext(ctx, this)
     this.master = ctx.createGain()

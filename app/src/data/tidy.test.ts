@@ -32,6 +32,11 @@ describe('cleanName / brandKey', () => {
   })
   it('gives brand spellings of one model the same key', () => {
     expect(brandKey('Final Audio A5000')).toBe(brandKey('Final A5000'))
+    // §131: Mk2 = MKII = MK II = II; Mk3 stays a different model
+    expect(brandKey('Kiwi Ears KE4 Mk2')).toBe(brandKey('Kiwi Ears KE4 II'))
+    expect(brandKey('ThieAudio Monarch MKII')).toBe(brandKey('Thieaudio Monarch MK 2'))
+    expect(brandKey('Softears RSV MK II')).toBe(brandKey('Softears RSV mk2'))
+    expect(brandKey('ThieAudio Monarch MK2')).not.toBe(brandKey('ThieAudio Monarch MKIII'))
     expect(brandKey('MYER-AUDIO SLIIVO SL41')).toBe(brandKey('Myer SLIIVO SL41'))
     expect(brandKey('Moondrop Chu II')).toBe(brandKey('Moondrop Chu 2'))
     expect(brandKey('CrinEar Daybreak')).toBe(brandKey('CrinEars Daybreak'))

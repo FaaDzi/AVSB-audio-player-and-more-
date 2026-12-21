@@ -1,7 +1,7 @@
 // The EQ tab's graph and its two guided steps (plan §84 B, C, E): AutoEQ to a target, then fine-tune by ear.
 import '../eqStudio.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { loadSpatial, onSpatialChange } from '../../spatial/settings'
+import { hrtfInSound, loadSpatial, onSpatialChange, soundHrirId } from '../../spatial/settings'
 import { Dialog, Icon, IconButton, Menu, PickSheet } from '../ui'
 import { Slider } from '../PlayerBar'
 import type { Database } from '../database/catalog'
@@ -643,10 +643,12 @@ export function hrtfReach(hz: number): number {
 
 export function useHrtfTilt(grid: ArrayLike<number> | null, strength: number): { name: string; curve: Float64Array } | null {
   const [df, setDf] = useState<DfFile | null>(null)
-  const [hrirId, setHrirId] = useState(() => loadSpatial().hrirId)
+  const [hrirId, setHrirId] = useState(() => soundHrirId(loadSpatial()))
+  const [inSound, setInSound] = useState(() => hrtfInSound(loadSpatial()))
   useEffect(() => { void loadDf().then(setDf) }, [])
-  useEffect(() => onSpatialChange((s) => setHrirId(s.hrirId)), [])
-  return useMemo(() => hrtfTilt(df, hrirId, grid, strength), [df, hrirId, grid, strength])
+  useEffect(() => onSpatialChange((s) => { setHrirId(soundHrirId(s)); setInSound(hrtfInSound(s)) }), [])
+  // §133: with Immersion on the HRTF is already in the sound; tilting the target by it too counted it twice
+  return useMemo(() => hrtfTilt(df, hrirId, grid, inSound ? 0 : strength), [df, hrirId, grid, strength, inSound])
 }
 
 /** useHrtfTilt's curve, for use outside React (§110: an applied AutoEQ following a new HRTF). */

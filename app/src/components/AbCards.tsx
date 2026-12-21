@@ -10,6 +10,8 @@ export function AbCards(props: {
   active: number
   playing: boolean
   disabled?: boolean
+  /** §129: picking waits until both sides were heard. */
+  pickDisabled?: boolean
   onListen: (i: number) => void
   onPick: (i: number) => void
   pickText: (label: string) => string
@@ -20,13 +22,13 @@ export function AbCards(props: {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && e.target.closest('input, select, textarea, button')) return
       if (e.key === '1' || e.key === '2') onListen(Number(e.key) - 1)
-      else if (e.key === 'Enter') onPick(active)
+      else if (e.key === 'Enter' && !props.pickDisabled) onPick(active)
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, disabled, onListen, onPick])
+  }, [active, disabled, onListen, onPick, props.pickDisabled])
 
   return (
     <div className="ab-cards">
@@ -44,7 +46,7 @@ export function AbCards(props: {
               </span>
               <span className="ab-state">{on ? (props.playing ? 'Listening' : 'Paused') : 'Tap to listen'}</span>
             </button>
-            <button type="button" className="ms-btn primary ab-pick" disabled={disabled} onClick={() => onPick(i)}>
+            <button type="button" className="ms-btn primary ab-pick" disabled={disabled || props.pickDisabled} onClick={() => onPick(i)}>
               {props.pickText(l)}
             </button>
           </div>

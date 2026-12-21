@@ -8,6 +8,7 @@ import { smoothLog } from '../audio/filter'
 import { PEQ_LIMITS, PEQ_MAX_FILTERS, tidyFilter } from '../eq/peq'
 import { addBiquadDb } from '../eq/biquad'
 import { SOUND_DEFAULT, soundCurve, type Aim, type SoundEnv } from './sound/soundCurve'
+import { getSetting, setSetting } from './settings/store'
 
 /** Hangout.Audio's four target preferences (dB; tilt in dB per octave around 1 kHz). */
 export interface EqPrefs {
@@ -81,8 +82,25 @@ export interface SceneOptions {
 }
 
 /** Device, target and wanted correction on the catalog's grid. */
+/**
+ * §133: the earbuds' noise mode as Connected control last saw it ('' = not known). Gear measured both ways
+ * ("… (ANC on)" / "(ANC Off)", e.g. the WH-1000XM4) is EQ'd from the matching measurement: ANC moves its response
+ * (XM4: +2.7 dB at 20 Hz, -2.8 dB at 3 kHz), and Ambient is closest to ANC off.
+ */
+export const noiseAnc = (): 'on' | 'off' | '' => (getSetting('noiseanc') === 'on' ? 'on' : getSetting('noiseanc') === 'off' ? 'off' : '')
+export const setNoiseAnc = (v: 'on' | 'off') => v !== noiseAnc() && setSetting('noiseanc', v)
+
+/** The measurement to EQ from: the noise mode's variant when the catalog has both, else `id`. */
+export function noiseVariant(has: (id: string) => boolean, id: string): string {
+  const anc = noiseAnc()
+  const base = id.replace(/-anc-(on|off)$/, '')
+  if (!anc || !has(`${base}-anc-on`) || !has(`${base}-anc-off`)) return id
+  return `${base}-anc-${anc}`
+}
+
 export function eqScene(env: SoundEnv, deviceId: string | null, o: SceneOptions): EqScene {
   const grid = env.catalog.data.grid
+  if (deviceId) deviceId = noiseVariant((id) => env.catalog.byId.has(id), deviceId)
   const known = Boolean(deviceId && env.catalog.byId.has(deviceId))
   if (!known) return { grid, device: null, target: null, want: null }
   const r = soundCurve(env, { ...SOUND_DEFAULT, deviceId, aim: o.aim, strength: 100, fit: o.gentle ? 'best' : 'full' })
