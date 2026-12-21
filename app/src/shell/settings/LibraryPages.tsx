@@ -578,12 +578,12 @@ export function MetadataNamingSection() {
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingRight: 8, marginTop: 4 }}>
-        <h3>Name untagged songs & missing metadata</h3>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '12px 8px 8px 16px' }}>
+        <h3 style={{ flex: '1 1 200px' }}>Name untagged songs & missing metadata</h3>
         <button
           type="button"
           className="ms-btn tonal small"
-          style={{ height: 32, fontSize: 13, gap: 6 }}
+          style={{ height: 32, fontSize: 13, gap: 6, flex: 'none' }}
           onClick={() => {
             resetNamingAndRescan()
             showToast('Re-checking library metadata online…')

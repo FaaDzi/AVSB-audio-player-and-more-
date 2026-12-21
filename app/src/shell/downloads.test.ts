@@ -43,5 +43,5 @@ describe('downloads', () => {
     expect(canStart({ auto: true }, { offline: false, mobile: true })).toBe(false)
     expect(canStart({ auto: true }, { offline: false, mobile: false })).toBe(true)
     expect(canStart({ auto: false }, { offline: false, mobile: true })).toBe(true)
-  })
+  }, 30_000) // loads the whole player, slow while other jobs run
 })

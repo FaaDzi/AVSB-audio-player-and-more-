@@ -13,7 +13,8 @@ h1, h2, h3, p { margin: 0; }
 small { display: block; color: var(--text-faint); font-size: 13px; }
 .grow { flex: 1; min-width: 0; }
 .ms-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ms-icon { display: block; line-height: 1; flex: none; user-select: none; }
+.ms-icon { display: block; width: 1em; height: 1em; font-size: 24px; flex: none; }
+.ms-iconbtn.lit::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* window */
@@ -95,7 +96,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
   height: calc(32px + 24px * var(--rail-t));
   margin: calc(14px - 10px * var(--rail-t)) 0;
   padding-left: 16px;
-  border-radius: 28px;
+  border-radius: var(--radius-sheet);
   overflow: hidden;
   white-space: nowrap;
   color: var(--text-dim);
@@ -111,7 +112,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-rail-heading { height: 38px; line-height: 38px; color: var(--text-dim); }
 .ms-rail-row { position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px; height: 44px; width: 100%; color: var(--text-dim); text-align: left; white-space: nowrap; }
 .ms-rail-row:hover { color: var(--text-strong); }
-.ms-rail-row.on { margin-left: -16px; padding-left: 16px; width: 180px; height: 44px; border-radius: 22px; background: var(--nav-selected); color: var(--text-strong); font-weight: 600; }
+.ms-rail-row.on { margin-left: -16px; padding-left: 16px; width: 180px; height: 44px; border-radius: 999px; background: var(--nav-selected); color: var(--text-strong); font-weight: 600; }
 
 /* icon buttons */
 .ms-iconbtn {
@@ -121,7 +122,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
   transition: background var(--motion-fast), border-radius var(--press-ms) var(--spring-press);
 }
 .ms-iconbtn.small { width: 32px; height: 32px; }
-.ms-iconbtn:active { border-radius: 8px; }
+.ms-iconbtn:active { border-radius: var(--radius-thumb); }
 .ms-iconbtn:hover { background: rgb(var(--ink) / 0.08); color: var(--text-strong); }
 .ms-iconbtn.filled { background: var(--control); color: var(--text-strong); }
 .ms-iconbtn.filled:hover { background: var(--control-hover); }
@@ -139,7 +140,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
   gap: 16px;
 }
 .ms-player-left { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 4px; }
-.ms-player-art { width: 56px !important; height: 56px !important; border-radius: 12px; flex: none; }
+.ms-player-art { width: 56px !important; height: 56px !important; border-radius: var(--radius-cover); flex: none; }
 .ms-player-text { min-width: 0; }
 .ms-player-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); }
 .ms-player-artist { font-size: 13px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -168,7 +169,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-library { padding-top: 44px; }
 .ms-h1 { font-size: 32px; font-weight: 600; line-height: 36px; padding-left: 8px; color: var(--text-strong); }
 .ms-search {
-  margin-top: 21px; height: 48px; border-radius: 24px; background: var(--field);
+  margin-top: 21px; height: 48px; border-radius: 999px; background: var(--field);
   display: flex; align-items: center; gap: 12px; padding: 0 12px;
   color: var(--text-dim);
 }
@@ -190,7 +191,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-segment {
   display: flex; gap: 2px; height: 48px; margin-top: 12px;
 }
-.ms-segment button { flex: 1; background: var(--chrome); color: var(--text); border-radius: 24px; font-size: 14px; transition: background var(--motion-fast); }
+.ms-segment button { flex: 1; background: var(--chrome); color: var(--text); border-radius: var(--radius-card); font-size: 14px; transition: background var(--motion-fast); }
 .ms-segment button.on { background: var(--accent); color: var(--on-accent); font-weight: 500; }
 
 .ms-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; min-height: 40px; }
@@ -198,16 +199,16 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 /* sort, filters and the view switch join into one group: round outer ends, tight inner corners */
 .ms-tools { display: flex; align-items: center; gap: 2px; }
 .ms-tool {
-  height: 40px; padding: 0 16px; border-radius: 8px; background: var(--chrome); color: var(--text);
+  height: 40px; padding: 0 16px; border-radius: var(--radius-thumb); background: var(--chrome); color: var(--text);
   display: inline-flex; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap;
   transition: background var(--motion-fast), border-radius var(--press-ms) var(--spring-press);
 }
-.ms-tool:first-child { border-radius: 20px 8px 8px 20px; }
-.ms-tool:last-child { border-radius: 8px 20px 20px 8px; }
+.ms-tool:first-child { border-radius: var(--radius-card) var(--radius-badge) var(--radius-badge) var(--radius-card); }
+.ms-tool:last-child { border-radius: var(--radius-badge) var(--radius-card) var(--radius-card) var(--radius-badge); }
 .ms-tool:hover { background: var(--control-hover); }
 .ms-tool.icon { width: 48px; padding: 0; justify-content: center; color: var(--text-strong); }
 .ms-tool-icon { position: relative; display: block; }
-.ms-tool-badge { position: absolute; right: -6px; top: -5px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 600; line-height: 14px; text-align: center; }
+.ms-tool-badge { position: absolute; right: -6px; top: -5px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 600; line-height: 14px; text-align: center; }
 
 /* the Rewind banner above the song list */
 .ms-rewind { display: flex; align-items: center; gap: 16px; margin-top: 12px; padding: 16px; border-radius: var(--radius-card); background: var(--field); color: var(--text-strong); }
@@ -233,7 +234,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-badge.hi, .ms-np-quality.hi { background: #b8dcff; color: #0b2a4a; }
 :root[data-style='gameshow'] .ms-badge.hi, :root[data-style='gameshow'] .ms-np-quality.hi { background: #3ee6d8; color: #102028; }
 .ms-badge.count {
-  left: auto; top: auto; right: 10px; bottom: 10px; height: 28px; padding: 0 10px; border-radius: 14px;
+  left: auto; top: auto; right: 10px; bottom: 10px; height: 28px; padding: 0 10px; border-radius: 999px;
   background: var(--chip); display: inline-flex; align-items: center; gap: 4px; font-size: 13px;
 }
 .ms-card-play {
@@ -258,7 +259,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-grid.songs .ms-badge { left: 4px; top: 4px; max-width: calc(100% - 34px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; background: rgba(30, 30, 30, 0.8); color: #e3e2e6; font-size: 11px; }
 .ms-grid.songs .ms-badge.hi { background: #b8dcff; color: #0b2a4a; }
 :root[data-style='gameshow'] .ms-grid.songs .ms-badge.hi { background: #3ee6d8; color: #102028; }
-.ms-card-local { position: absolute; right: 4px; top: 4px; width: 22px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-badge); background: rgba(30, 30, 30, 0.8); color: var(--text); }
+.ms-card-local { position: absolute; right: 4px; top: 4px; width: 22px; height: 18px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-badge); background: rgba(30, 30, 30, 0.8); color: #fff; }
 
 /* cover tiles on artist pages and in Folders */
 .ms-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px 20px; margin-top: 16px; }
@@ -289,7 +290,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-folder-summary { margin-top: 16px; padding: 0 4px; }
 .ms-folder-path { font-size: 14px; line-height: 20px; color: var(--text); }
 .ms-folder-actions { display: flex; align-items: center; gap: 8px; }
-.ms-folder-actions .ms-btn { height: 32px; padding: 0 24px 0 20px; border-radius: 16px; }
+.ms-folder-actions .ms-btn { height: 32px; padding: 0 24px 0 20px; border-radius: 999px; }
 .ms-folder-actions .ms-iconbtn { width: 40px; height: 40px; background: var(--nav-selected); }
 .ms-folder-tiles { margin-top: 20px; }
 
@@ -319,11 +320,11 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-detail-sub { margin-top: 6px; display: flex; align-items: center; gap: 6px; font-weight: 500; font-size: 14px; color: var(--text); }
 .ms-detail-actions { display: flex; align-items: center; gap: 8px; }
 .ms-detail-actions .ms-iconbtn { width: 48px; height: 48px; }
-.ms-btn { height: 40px; padding: 0 20px; border-radius: 20px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.ms-btn { height: 40px; padding: 0 20px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 500; white-space: nowrap; }
 .ms-btn:disabled { opacity: 0.4; cursor: default; }
-.ms-btn.play { flex: 1; height: 48px; background: #fff; color: #000; border-radius: 24px; font-weight: 400; }
+.ms-btn.play { flex: 1; height: 48px; background: #fff; color: #000; border-radius: 999px; font-weight: 400; }
 .ms-btn.primary { background: var(--accent); color: var(--on-accent); }
-.ms-btn.primary.full { width: 100%; height: 48px; border-radius: 24px; }
+.ms-btn.primary.full { width: 100%; height: 48px; border-radius: 999px; }
 .ms-btn.tonal { background: var(--accent-container); color: var(--on-accent-container); }
 .ms-btn.accent { background: var(--cover-primary); color: var(--cover-on-primary); font-size: 16px; font-weight: 400; }
 .ms-btn.text { color: var(--accent); padding: 0 12px; }
@@ -333,7 +334,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 /* table */
 .ms-table { margin-top: 26px; }
 .ms-folders .ms-table, .ms-library .ms-table { margin-top: 12px; }
-.ms-tr { position: relative; overflow: hidden; display: grid; grid-template-columns: var(--cols); align-items: center; height: 46px; padding: 0 4px; border-radius: 10px; column-gap: 12px; }
+.ms-tr { position: relative; overflow: hidden; display: grid; grid-template-columns: var(--cols); align-items: center; height: 46px; padding: 0 4px; border-radius: var(--radius-thumb); column-gap: 12px; }
 .ms-tr:hover { background: rgb(var(--ink) / 0.08); }
 .ms-tr.head { height: 36px; font-size: 13px; font-weight: 600; border-radius: 0; border-bottom: 1px solid var(--outline); color: var(--text); }
 .ms-tr.head:hover { background: none; }
@@ -356,7 +357,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-table.movable .ms-tr.moving { cursor: grabbing; }
 .ms-drag-handle { width: 44px; height: 44px; margin-left: -8px; display: flex; align-items: center; justify-content: center; color: var(--text-dim); touch-action: none; cursor: grab; }
 .ms-pl-tools { flex-wrap: nowrap; gap: 8px; }
-.ms-move-hint { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 8px 14px; border-radius: 20px; background: var(--accent-container); color: var(--on-accent-container); font-size: 14px; }
+.ms-move-hint { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 8px 14px; border-radius: var(--radius-card); background: var(--accent-container); color: var(--on-accent-container); font-size: 14px; }
 .ms-td.dim { color: var(--text); }
 .ms-td { min-width: 0; }
 .ms-td.num { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -390,7 +391,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 
 /* menus and dialogs */
 .ms-menu-scrim { position: fixed; inset: 0; z-index: 20; }
-.ms-menu { position: fixed; min-width: 220px; max-height: calc(100vh - 16px); overflow: auto; padding: 8px 0; border-radius: var(--radius-control); background: var(--menu); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55); transform-origin: var(--origin, top); animation: ms-menu-open 216ms var(--spring-spatial); }
+.ms-menu { position: fixed; min-width: 220px; max-height: calc(100vh - 16px); overflow: auto; padding: 8px 0; border-radius: var(--radius-cover); background: var(--menu); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55); transform-origin: var(--origin, top); animation: ms-menu-open 216ms var(--spring-spatial); }
 .ms-menu-scrim.ms-exit { pointer-events: none; }
 .ms-exit .ms-menu { animation: ms-menu-close 83ms var(--ease-in-cubic) forwards; }
 .ms-menu-item.divider { margin-bottom: 9px; position: relative; overflow: visible; }
@@ -401,13 +402,13 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-menu-item span:not(.ms-icon) { flex: 1; }
 .ms-menu-item:hover { background: rgb(var(--ink) / 0.08); }
 .ms-menu.compact { width: 206px; min-width: 0; padding: 3px 4px; background: var(--menu); }
-.ms-menu.compact .ms-menu-item { min-height: 32px; padding: 0 12px 0 12px; border-radius: 16px; gap: 8px; color: var(--text-strong); }
+.ms-menu.compact .ms-menu-item { min-height: 32px; padding: 0 12px 0 12px; border-radius: 999px; gap: 8px; color: var(--text-strong); }
 .ms-menu.compact .ms-menu-item:not(.checked):focus { background: none; }
 .ms-menu.compact .ms-menu-item:not(.checked):hover { background: rgb(var(--ink) / 0.08); }
 .ms-menu.compact .ms-menu-item.checked { background: var(--nav-selected); color: var(--on-nav-selected); }
 @keyframes ms-menu-open { from { opacity: 0; transform: scaleY(0); } }
 @keyframes ms-menu-close { to { opacity: 0; transform: scaleY(0); } }
-.ms-scrim { position: fixed; inset: 0; z-index: 20; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: 24px; animation: ms-fade 300ms linear; }
+.ms-scrim { position: fixed; inset: 0; z-index: 20; background: var(--scrim); display: flex; align-items: center; justify-content: center; padding: calc(24px + env(safe-area-inset-top, 0px)) 24px calc(24px + env(safe-area-inset-bottom, 0px)); animation: ms-fade 300ms linear; }
 .ms-scrim.ms-exit { pointer-events: none; animation: ms-fade 150ms linear reverse forwards; }
 .ms-exit .ms-dialog { animation: ms-dialog-scale 150ms var(--ease-out-cubic) reverse forwards, ms-fade 150ms linear reverse forwards; }
 @keyframes ms-fade { from { opacity: 0; } }
@@ -426,7 +427,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-dialog:has(.ms-input.filled) .ms-dialog-head h2 { font-size: 24px; font-weight: 400; }
 .ms-dialog:has(.ms-input.filled) .ms-dialog-body { padding: 4px 24px; }
 .ms-dialog:has(.ms-input.filled) .ms-dialog-foot { align-items: center; padding: 24px; }
-.ms-dialog:has(.ms-input.filled) .ms-btn.primary { height: 48px; border-radius: 24px; padding: 0 16px; }
+.ms-dialog:has(.ms-input.filled) .ms-btn.primary { height: 48px; border-radius: 999px; padding: 0 16px; }
 .ms-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 8px; }
 .ms-dialog-head h2 { font-size: 20px; font-weight: 600; color: var(--text-strong); }
 .ms-dialog-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 24px; scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
@@ -434,10 +435,10 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-filter-group { margin-bottom: 18px; }
 .ms-filter-group h3 { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: var(--text); }
 .ms-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.ms-chip { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--outline); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); transition: background var(--motion-fast); }
+.ms-chip { height: 32px; padding: 0 12px; border-radius: var(--radius-thumb); border: 1px solid var(--outline); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); transition: background var(--motion-fast); }
 .ms-chip:hover { background: rgb(var(--ink) / 0.06); }
 .ms-chip.on, .ms-chip.selected { background: var(--nav-selected); border-color: transparent; color: var(--text-strong); }
-.ms-input { width: 100%; height: 48px; padding: 0 16px; border-radius: var(--radius-control); border: 1px solid var(--outline); background: transparent; outline: 0; color: var(--text-strong); }
+.ms-input { width: 100%; height: 48px; padding: 0 16px; border-radius: var(--radius-cover); border: 1px solid var(--outline); background: transparent; outline: 0; color: var(--text-strong); }
 .ms-input:focus { border-color: var(--accent); }
 .ms-input.filled { height: 56px; font-size: 16px; border: 0; border-bottom: 1px solid var(--text-faint); border-radius: 4px 4px 0 0; background: var(--chip); }
 .ms-input.filled:focus { border-bottom: 2px solid var(--accent); }
@@ -445,7 +446,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-list-row input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--accent); }
 
 /* toast and empty states */
-.ms-toast { position: absolute; left: 50%; bottom: calc(var(--player-height) + 12px); transform: translateX(-50%); z-index: 30; min-width: min(560px, 90vw); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 6px 20px; border-radius: 14px; background: var(--inverse-surface); color: var(--on-inverse-surface); font-size: 14px; animation: ms-fade var(--motion-medium); }
+.ms-toast { position: absolute; left: 50%; bottom: calc(var(--player-height) + 12px); transform: translateX(-50%); z-index: 30; min-width: min(560px, 90vw); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 6px 20px; border-radius: var(--radius-cover); background: var(--inverse-surface); color: var(--on-inverse-surface); font-size: 14px; animation: ms-fade var(--motion-medium); }
 .ms-toast .ms-iconbtn { color: var(--on-inverse-surface); }
 .ms-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--text-dim); text-align: center; padding: 24px; }
 .ms-empty.small { position: static; padding: 64px 24px; }

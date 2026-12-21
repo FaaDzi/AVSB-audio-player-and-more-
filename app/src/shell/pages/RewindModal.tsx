@@ -118,7 +118,7 @@ export function RewindModal({ onClose }: { onClose: () => void }) {
         <div
           style={{
             background: 'linear-gradient(135deg, #7c3aed 0%, #db2777 50%, #f59e0b 100%)',
-            borderRadius: 20,
+            borderRadius: 'var(--radius-card)',
             padding: '24px 20px',
             color: '#fff',
             display: 'flex',
@@ -177,7 +177,7 @@ export function RewindModal({ onClose }: { onClose: () => void }) {
                   alignItems: 'center',
                   gap: 12,
                   padding: '8px 12px',
-                  borderRadius: 12,
+                  borderRadius: 'var(--radius-cover)',
                   background: 'rgba(255, 255, 255, 0.05)',
                 }}
               >
@@ -205,7 +205,7 @@ export function RewindModal({ onClose }: { onClose: () => void }) {
             alignItems: 'center',
             gap: 12,
             padding: '12px 14px',
-            borderRadius: 14,
+            borderRadius: 'var(--radius-cover)',
             background: 'rgba(255, 255, 255, 0.04)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
           }}
@@ -225,7 +225,7 @@ export function RewindModal({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             className="ms-btn primary"
-            style={{ flex: 1, height: 44, borderRadius: 22, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            style={{ flex: 1, height: 44, borderRadius: 'var(--radius-card)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
             onClick={handleShare}
           >
             <Icon name="share" size={18} />
@@ -234,7 +234,7 @@ export function RewindModal({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             className="ms-btn tonal"
-            style={{ height: 44, padding: '0 20px', borderRadius: 22 }}
+            style={{ height: 44, padding: '0 20px', borderRadius: 'var(--radius-card)' }}
             onClick={handleClose}
           >
             Done

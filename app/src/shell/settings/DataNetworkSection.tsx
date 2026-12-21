@@ -239,7 +239,7 @@ export function DataNetworkSection() {
       </div>
 
       {offlineMode && (
-        <div style={{ padding: '8px 12px', borderRadius: 8, background: 'rgba(255, 152, 0, 0.1)', color: '#ffa726', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ padding: '8px 12px', borderRadius: 'var(--radius-thumb)', background: 'rgba(255, 152, 0, 0.1)', color: '#ffa726', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
           <Icon name="info" size={16} />
           <span>Offline mode is active. Streaming quality settings are locked to local-only playback.</span>
         </div>
@@ -250,7 +250,7 @@ export function DataNetworkSection() {
         className="ms-btn tonal"
         disabled={testing}
         onClick={runConnectionTest}
-        style={{ width: '100%', height: 40, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontWeight: 600 }}
+        style={{ width: '100%', height: 40, borderRadius: 'var(--radius-cover)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontWeight: 600 }}
       >
         <span className={testing ? 'rotating' : ''} style={{ display: 'inline-flex' }}>
           <Icon name={testing ? 'sync' : 'network_check'} size={18} />
@@ -288,7 +288,7 @@ function InternetSpeed() {
     }
   }
   return (
-    <button type="button" className="ms-btn text" disabled={busy} onClick={() => { void run() }} style={{ width: '100%', height: 40, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+    <button type="button" className="ms-btn text" disabled={busy} onClick={() => { void run() }} style={{ width: '100%', height: 40, borderRadius: 'var(--radius-cover)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
       <Icon name={busy ? 'sync' : 'public'} size={18} />
       {busy ? 'Testing internet…' : got === 'failed' ? "Internet test didn't finish" : got ? `Internet: ${got.mbps.toFixed(1)} Mbps · ${Math.round(got.ms)} ms` : 'Test internet speed'}
     </button>

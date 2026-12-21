@@ -3,16 +3,20 @@ import { onPhoneBack } from './phoneBack'
 import { createPortal } from 'react-dom'
 import { coverUrl } from './library'
 import { useExitCopy } from './motion'
+import { ICONS } from './icons.gen'
 
 export function Icon({ name, fill, size }: { name: string; fill?: boolean; size?: number }) {
+  const art = ICONS[name]
+  if (!art) console.warn(`No icon called "${name}" (icons.map.json)`)
   return (
-    <span
-      className="material-symbols-rounded ms-icon"
+    <svg
+      className="ms-icon"
+      viewBox="0 0 256 256"
+      fill="currentColor"
       aria-hidden="true"
-      style={{ fontSize: size, fontVariationSettings: fill ? "'FILL' 1" : undefined }}
-    >
-      {name}
-    </span>
+      style={{ fontSize: size }}
+      dangerouslySetInnerHTML={{ __html: art?.[fill ? 1 : 0] ?? '' }}
+    />
   )
 }
 
@@ -25,15 +29,17 @@ export function IconButton({ icon, label, onClick, small, filled, active, classN
   active?: boolean
   className?: string
 }) {
+  // shuffle and repeat stay on: a dot under the icon says so, not only its colour (§139 B2)
+  const lit = active && /^(shuffle|repeat)/.test(icon)
   return (
     <button
       type="button"
-      className={`ms-iconbtn${small ? ' small' : ''}${filled ? ' filled' : ''}${active ? ' active' : ''}${icon === 'favorite' ? ' liked' : ''}${className ? ` ${className}` : ''}`}
+      className={`ms-iconbtn${lit ? ' lit' : ''}${small ? ' small' : ''}${filled ? ' filled' : ''}${active ? ' active' : ''}${icon === 'favorite' ? ' liked' : ''}${className ? ` ${className}` : ''}`}
       aria-label={label}
       title={label}
       onClick={onClick}
     >
-      <Icon name={icon} fill={icon === 'favorite'} size={small ? 20 : 22} />
+      <Icon name={icon} fill={icon === 'favorite' || lit} size={small ? 20 : 22} />
     </button>
   )
 }
@@ -288,7 +294,7 @@ export function PlaceholderCover({ alt = '', className = '', genre, speciality, 
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: isParty ? '50%' : '14px',
+        borderRadius: isParty ? '50%' : 'var(--radius-cover)',
         aspectRatio: '1 / 1',
         flex: 'none',
         containerType: 'inline-size',

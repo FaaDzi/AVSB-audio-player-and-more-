@@ -61,6 +61,7 @@ This app leans on a lot of other people's work:
 - Virtual speakers: HUTUBS HRTF database, TU Berlin (CC BY 4.0); SADIE II database (Neumann KU100), University of York (Apache-2.0).
 - Lyrics and song details: LRCLIB, MusicBrainz, Cover Art Archive, Deezer, iTunes Search.
 - Sound effects from Pixabay creators and transition videos from Vecteezy; see `app/public/sfx/LICENSES.md` and `app/public/fx/LICENSES.md`.
+- Icons: Phosphor Icons (MIT).
 - The layout follows Mornye, an open-source music player. No code was taken from it.
 - Built with Electron, Capacitor, React, iroh, FFmpeg, MediaPipe and kuromoji.
 

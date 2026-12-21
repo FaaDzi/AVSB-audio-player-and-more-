@@ -217,9 +217,9 @@ export function ResultsPage({ db, save, bracket, onBack, onBracket, onNew }: { d
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '4px 0 12px' }}>
                 {pImg ? (
-                  <img src={pImg} alt="" style={{ width: 72, height: 72, borderRadius: 12, objectFit: 'cover', background: 'var(--field)' }} />
+                  <img src={pImg} alt="" style={{ width: 72, height: 72, borderRadius: 'var(--radius-cover)', objectFit: 'cover', background: 'var(--field)' }} />
                 ) : (
-                  <div style={{ width: 72, height: 72, borderRadius: 12, background: 'var(--field)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: 72, height: 72, borderRadius: 'var(--radius-cover)', background: 'var(--field)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Icon name="headphones" size={36} />
                   </div>
                 )}

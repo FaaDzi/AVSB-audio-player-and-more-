@@ -594,7 +594,7 @@ function PaletteGuide({ track }: { track: Track }) {
             alignItems: 'center',
             gap: 12,
             padding: '12px 14px',
-            borderRadius: 12,
+            borderRadius: 'var(--radius-cover)',
             background: 'rgb(var(--ink) / 0.05)',
             border: `1.5px solid ${activeItem.bg}44`,
             marginBottom: 10,
@@ -647,7 +647,7 @@ function PaletteGuide({ track }: { track: Track }) {
                   alignItems: 'flex-start',
                   gap: 10,
                   padding: '8px 10px',
-                  borderRadius: 8,
+                  borderRadius: 'var(--radius-thumb)',
                   background: isThisTrack ? 'rgb(var(--ink) / 0.08)' : 'transparent',
                   border: isThisTrack ? `1.5px solid ${item.bg}` : '1px solid rgb(var(--ink) / 0.06)',
                 }}

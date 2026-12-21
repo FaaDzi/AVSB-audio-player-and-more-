@@ -392,7 +392,7 @@ export function LyricsView() {
         never fights the finger. A tap that doesn't move still seeks to its line and keeps following. */}
     <div className={`ms-lyrics${browsing ? ' browsing' : ''}`} ref={box} onWheel={onHandScroll} onTouchMove={onHandScroll} onPointerDown={(e) => { if (e.target === box.current) onHandScroll() }}>
       {shown && shown.length > 0 && !hasSync && (
-        <div className="ms-lyrics-unsynced-bar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px', marginBottom: 12, borderRadius: 16, background: 'rgb(var(--ink) / 0.08)', fontSize: 13 }}>
+        <div className="ms-lyrics-unsynced-bar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px', marginBottom: 12, borderRadius: 'var(--radius-cover)', background: 'rgb(var(--ink) / 0.08)', fontSize: 13 }}>
           <span>Plain text (no timing tags)</span>
           {providerOn && (
             <button

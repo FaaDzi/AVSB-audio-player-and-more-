@@ -9,9 +9,8 @@
 
 :root {
   --radius-badge: 6px;
-  --radius-thumb: 8px;
-  --radius-cover: 12px;
-  --radius-control: 16px;
+  --radius-thumb: 10px;
+  --radius-cover: 14px;
   --radius-card: 20px;
   --radius-sheet: 28px;
   --gap-xs: 4px;

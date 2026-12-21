@@ -2,7 +2,6 @@
 import { followPhoneSpeaker } from './sound/phoneSpeaker'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import 'material-symbols/rounded.css'
 import './tokens.css'
 import './shell.css'
 import '../styles/gallery.css'

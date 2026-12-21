@@ -102,6 +102,15 @@
   background-attachment: fixed !important;
 }
 
+/* these are dark purple in every theme, so their text is light even over the light theme */
+:root[data-style='gameshow'] .ms-rail,
+:root[data-style='gameshow'] .ms-pmini,
+:root[data-style='gameshow'] .ms-player {
+  --ink: 255 255 255;
+  --text: #d1c5db;
+  --text-dim: #c7b8d4;
+  --text-strong: #ffffff;
+}
 :root[data-style='gameshow'] .ms-rail {
   background: var(--gs-rail) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -135,7 +144,7 @@
 :root[data-style='gameshow'] .ms-rail-row.on {
   background: var(--gs-card-cream) !important;
   color: var(--gs-card-cream-text) !important;
-  border-radius: 28px !important;
+  border-radius: var(--radius-sheet) !important;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35) !important;
   border: none !important;
 }
@@ -181,7 +190,7 @@
 :root[data-style='gameshow'] .ms-topbar .ms-btn {
   background: var(--gs-card-cream) !important;
   color: var(--gs-card-cream-text) !important;
-  border-radius: 20px !important;
+  border-radius: var(--radius-card) !important;
   font-weight: 700 !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
 }
@@ -471,7 +480,7 @@
 .ms-spectrogram-canvas-box {
   position: relative;
   height: 190px;
-  border-radius: 12px;
+  border-radius: var(--radius-cover);
   overflow: hidden;
   background: #080510;
   border: 1px solid rgb(var(--ink) / 0.14);
@@ -529,7 +538,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-cover);
   margin-bottom: 12px;
   border: 1px solid rgb(var(--ink) / 0.12);
   background: color-mix(in srgb, var(--control) 65%, transparent);
@@ -549,7 +558,7 @@
 .ms-audiogram-svg {
   width: 100%;
   height: 210px;
-  border-radius: 12px;
+  border-radius: var(--radius-cover);
   background: color-mix(in srgb, var(--field) 65%, transparent);
   border: 1px solid rgb(var(--ink) / 0.1);
 }
@@ -769,10 +778,10 @@
 }
 
 .ms-player-art-wrap {
-  border-radius: 8px;
+  border-radius: var(--radius-thumb);
 }
 .ms-pmini-art-wrap {
-  border-radius: 10px;
+  border-radius: var(--radius-thumb);
 }
 
 /* --- Genre cover typography & responsive scaling --- */
@@ -826,5 +835,27 @@
 :root[data-style='gameshow'][data-theme='light'] :is(.ms-count, .ms-tile-sub, .ms-link):not(.ms-settings *) {
   color: rgba(255, 255, 255, 0.82);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+/* §139: the same for the lists, album and device headings and loose notes */
+:root[data-style='gameshow'][data-theme='light'] :is(.ms-table, .ms-db-list, .ms-db-facts, .ms-tz-similar > .ms-tz-note, .ms-chips > .ms-chip:not(.on), .ms-detail-info :is(h1, p, .ms-album-artist), .ms-db-hero h1, .ms-db-try > .ms-btn.text):not(.ms-settings *, [role='dialog'] *) {
+  --ink: 255 255 255;
+  --text: rgba(255, 255, 255, 0.9);
+  --text-strong: #ffffff;
+  --text-dim: rgba(255, 255, 255, 0.82);
+  --text-faint: rgba(255, 255, 255, 0.7);
+  --accent: #ffe1a8;
+  --outline-strong: rgba(255, 255, 255, 0.6);
+  color: var(--text-strong);
+}
+:root[data-style='gameshow'][data-theme='light'] .ms-player .ms-slider { --cover-primary: #ffffff; }
+/* the playing and picked rows have a light background */
+:root[data-style='gameshow'][data-theme='light'] .ms-tr:is(.on, .picked, .moving) {
+  --ink: 0 0 0;
+  --text: #1a1c20;
+  --text-strong: #1a1c20;
+  --text-dim: #43474e;
+  --text-faint: #5b5f66;
+  --accent: #1a1c20;
+  color: #1a1c20;
 }
 

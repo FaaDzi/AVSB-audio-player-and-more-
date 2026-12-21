@@ -168,7 +168,7 @@ function TournamentHome({ db, running, onNew, onContinue, onQuick, onSimilar }: 
                       flexDirection: 'column',
                       alignItems: 'center',
                       padding: 16,
-                      borderRadius: 16,
+                      borderRadius: 'var(--radius-cover)',
                       background: 'var(--field, rgba(255,255,255,0.05))',
                       border: `1px solid ${p.color}40`,
                       cursor: 'pointer',
@@ -181,9 +181,9 @@ function TournamentHome({ db, running, onNew, onContinue, onQuick, onSimilar }: 
                       <Icon name={p.icon} size={18} fill /> {p.place}
                     </span>
                     {img ? (
-                      <img src={img} alt="" style={{ width: 64, height: 64, borderRadius: 12, objectFit: 'cover' }} />
+                      <img src={img} alt="" style={{ width: 64, height: 64, borderRadius: 'var(--radius-cover)', objectFit: 'cover' }} />
                     ) : (
-                      <div style={{ width: 64, height: 64, borderRadius: 12, background: 'var(--chrome)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <div style={{ width: 64, height: 64, borderRadius: 'var(--radius-cover)', background: 'var(--chrome)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Icon name="headphones" size={32} />
                       </div>
                     )}
@@ -210,14 +210,14 @@ function TournamentHome({ db, running, onNew, onContinue, onQuick, onSimilar }: 
                         alignItems: 'center',
                         gap: 12,
                         padding: '8px 12px',
-                        borderRadius: 10,
+                        borderRadius: 'var(--radius-thumb)',
                         background: 'var(--field, rgba(255,255,255,0.03))',
                         cursor: 'pointer',
                       }}
                       title="Tap to view reviews & sound graph"
                     >
                       <span style={{ opacity: 0.5, fontSize: 13, width: 24 }}>#{idx + 1}</span>
-                      {img ? <img src={img} alt="" style={{ width: 28, height: 28, borderRadius: 6, objectFit: 'cover' }} /> : <Icon name="headphones" size={20} />}
+                      {img ? <img src={img} alt="" style={{ width: 28, height: 28, borderRadius: 'var(--radius-badge)', objectFit: 'cover' }} /> : <Icon name="headphones" size={20} />}
                       <span style={{ flex: 1, fontSize: 14 }}>{dev?.name ?? entId}</span>
                       <Icon name="chevron_right" size={16} />
                     </div>
@@ -243,9 +243,9 @@ function TournamentHome({ db, running, onNew, onContinue, onQuick, onSimilar }: 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '4px 0 12px' }}>
                 {pImg ? (
-                  <img src={pImg} alt="" style={{ width: 72, height: 72, borderRadius: 12, objectFit: 'cover', background: 'var(--field)' }} />
+                  <img src={pImg} alt="" style={{ width: 72, height: 72, borderRadius: 'var(--radius-cover)', objectFit: 'cover', background: 'var(--field)' }} />
                 ) : (
-                  <div style={{ width: 72, height: 72, borderRadius: 12, background: 'var(--field)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: 72, height: 72, borderRadius: 'var(--radius-cover)', background: 'var(--field)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Icon name="headphones" size={36} />
                   </div>
                 )}

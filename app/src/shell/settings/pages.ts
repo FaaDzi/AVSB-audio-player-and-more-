@@ -115,20 +115,6 @@ export const PAGE_GROUPS: Page[][] = [
               'compare',
               true
             ),
-            choice(
-              'tourney_uncalibrated_ref',
-              'Default comparison baseline',
-              ['Auto (Harmonized Catalog Targets)', 'Raw Pure Sound (No EQ Bypass)'],
-              'Auto (Harmonized Catalog Targets)',
-              'tune'
-            ),
-            toggle(
-              'levelmatch',
-              'Loudness matching',
-              'Even out volume differences between contenders so a naturally louder IEM or headphone does not get an unfair advantage.',
-              'equalizer',
-              true
-            ),
           ],
         },
         {
@@ -165,18 +151,6 @@ export const PAGE_GROUPS: Page[][] = [
               note: 'Standard is +10 dB. Boosts above +12 dB on open-back drivers cause rapid THD rises.',
               when: { id: 'tourney_bottom_guard', is: true },
             },
-          ],
-        },
-        {
-          title: 'Air & Treble Detail',
-          rows: [
-            choice(
-              'air_mode',
-              'High treble resolution (10 kHz+)',
-              ['Auto (Full detail when measured alike)', 'Always held back (Smoothed)', 'Always measured (Raw detail)'],
-              'Auto (Full detail when measured alike)',
-              'graphic_eq'
-            ),
           ],
         },
       ],

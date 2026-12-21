@@ -1400,7 +1400,7 @@ const CREDITS: [icon: string, what: string, who: string][] = [
   ['music_note', 'Sound effects and transition videos', 'Sounds by Pixabay creators (Pixabay Content License); videos from Vecteezy. Each one is listed in the source'],
   ['code', 'Built with', 'Electron, Capacitor, React, iroh, FFmpeg, MediaPipe, kuromoji'],
   ['design_services', 'Layout reference', 'Mornye, an open-source music player (LGPL-3.0)'],
-  ['gavel', 'Fonts and icons', 'Google Sans Flex (OFL) and Material Symbols (Apache 2.0)'],
+  ['gavel', 'Fonts and icons', 'Google Sans Flex (OFL) and Phosphor Icons (MIT)'],
 ]
 
 export function About() {

@@ -531,7 +531,7 @@ function StrengthCurvePreview({
         position: 'relative',
         width: '100%',
         height: 120,
-        borderRadius: 14,
+        borderRadius: 'var(--radius-cover)',
         background: 'var(--field)',
         border: '1px solid var(--outline)',
         overflow: 'hidden',
@@ -602,7 +602,7 @@ export function DevicePickerModal({ db, onPick, allKinds }: { db: Database; onPi
               className="ms-profile-item"
               onClick={() => onPick(m.id, m.name)}
             >
-              <span className="ms-tz-photo" style={{ width: 36, height: 36, borderRadius: 8, overflow: 'hidden' }}>
+              <span className="ms-tz-photo" style={{ width: 36, height: 36, borderRadius: 'var(--radius-thumb)', overflow: 'hidden' }}>
                 {img ? <img src={imgUrl(img.src)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Icon name="headphones" />}
               </span>
               <div className="grow" style={{ textAlign: 'left' }}>
