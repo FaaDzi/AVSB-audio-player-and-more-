@@ -23,14 +23,6 @@ export function levelMatchOn(): boolean {
   }
 }
 
-export function setLevelMatchOn(on: boolean) {
-  try {
-    localStorage.setItem(LEVEL_MATCH_KEY, on ? '1' : '0')
-  } catch {
-    /* ignore */
-  }
-}
-
 export interface SideFilter {
   /** Correction curve on the data grid (dB), before gain. */
   curveDb: Float64Array

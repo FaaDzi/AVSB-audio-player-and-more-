@@ -73,26 +73,3 @@ export function simAccuracy(p: {
   }
 }
 
-export const BAND_WORDS: Record<Band, string> = {
-  subBass: 'sub-bass',
-  midBass: 'bass',
-  lowerMids: 'lower mids',
-  upperMids: 'upper mids',
-  lowerTreble: 'treble',
-  air: 'air',
-}
-
-/** Short label for a badge: "Accurate", "Close", "Rough: bass". */
-export function accuracyText(a: Accuracy): string {
-  const word = a.label === 'accurate' ? 'Accurate' : a.label === 'close' ? 'Close' : 'Rough'
-  return a.limit ? `${word}: ${BAND_WORDS[a.limit]}` : word
-}
-
-/** Longer explanation for a tooltip. */
-export function accuracyTitle(a: Accuracy, device: string): string {
-  const head = `Simulation on ${device}: about ±${a.errDb} dB.`
-  if (!a.limit) return head
-  return a.why === 'device'
-    ? `${head} ${device} can't reach this one's ${BAND_WORDS[a.limit]} (the EQ hits its limit there).`
-    : `${head} Measurements of ${device} disagree in the ${BAND_WORDS[a.limit]}, so that part is less certain.`
-}

@@ -327,11 +327,6 @@ export function splitName(name: string): { model: string; variant: string | null
   return variants.length ? { model: curModel, variant: variants.join(' ') } : { model: name, variant: null }
 }
 
-/** Number of distinct models (variants such as cable or tip options count once). */
-export function modelCount(iems: { name: string }[]): number {
-  return new Set(iems.map((i) => modelKey(i.name))).size
-}
-
 export function reviewsOf(c: Catalog, id: string): Review[] {
   return c.reviews?.reviews[id] ?? []
 }

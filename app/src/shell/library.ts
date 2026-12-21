@@ -254,11 +254,6 @@ export function isTrackHidden(t: Pick<Track, 'path' | 'folder'>, hidden: readonl
   })
 }
 
-export function filterHiddenTracks(tracks: Track[], hidden: readonly string[] = getHiddenFolders()): Track[] {
-  if (!hidden.length) return tracks
-  return tracks.filter((t) => !isTrackHidden(t, hidden))
-}
-
 export const useHiddenFolders = (): string[] =>
   useSyncExternalStore(
     (l) => {

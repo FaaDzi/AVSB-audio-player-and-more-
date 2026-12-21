@@ -123,33 +123,11 @@ function isPadSwap(name: string): boolean {
   return !stock || /\bwith\s+(?!stock|original|factory|default|oem)\S+\s+(stock|original)\b/.test(name)
 }
 
-/** Filters a list of IEMs according to user preferences for special categories. */
-export function filterIems<T extends { id: string; name: string; back?: string; fit?: string }>(
-  iems: T[],
-  prefs: Pick<Preferences, 'includePrototypes' | 'includeCiems' | 'includeModded' | 'hpType'>,
-): T[] {
-  return iems.filter((iem) => {
-    if (isAirline(iem)) return false
-    if (!matchesHpType(iem, prefs.hpType)) return false
-    if (!prefs.includePrototypes && isPrototype(iem)) return false
-    if (!prefs.includeCiems && isCiem(iem)) return false
-    if (!prefs.includeModded && isModded(iem)) return false
-    return true
-  })
-}
-
 /** Headphone type filter; IEMs always pass. Open includes semi-open; untagged headphones match only "any". */
 export function matchesHpType(iem: { id: string; back?: string; fit?: string }, type: HeadphoneType | undefined): boolean {
   if (!type || type === 'any' || !iem.id.startsWith('hp-')) return true
   if (type === 'on-ear') return iem.fit === 'on'
   return type === 'closed' ? iem.back === 'closed' : iem.back === 'open' || iem.back === 'semi-open'
-}
-
-/** A headphone's type in a few words ("Open back", "Closed · on-ear"); null for IEMs and untagged headphones. */
-export function headphoneTypeLabel(iem: { id: string; back?: string; fit?: string }): string | null {
-  if (!iem.id.startsWith('hp-') || !iem.back) return null
-  const back = iem.back === 'open' ? 'Open' : iem.back === 'semi-open' ? 'Semi-open' : 'Closed'
-  return iem.fit === 'on' ? `${back} · on-ear` : `${back} back`
 }
 
 /** Song genres (manifest) -> genre tags used in Jay's notes. */

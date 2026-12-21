@@ -14,17 +14,6 @@ export function isReduceMotionEnabled(): boolean {
   }
 }
 
-export function setReduceMotionEnabled(on: boolean) {
-  try {
-    localStorage.setItem(REDUCE_MOTION_KEY, on ? '1' : '0')
-  } catch {
-    /* ignore */
-  }
-  if (typeof document !== 'undefined') {
-    document.body.classList.toggle('reduce-motion', on)
-  }
-}
-
 function getNavigableButtons(): HTMLElement[] {
   const modal = document.querySelector<HTMLElement>('.paper-modal-card, .bracket-modal-card')
   const scope =

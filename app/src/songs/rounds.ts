@@ -1,10 +1,16 @@
 import { pinkNoise } from '../audio/noise'
-import type { RoundAudio } from '../match/MatchView'
 import { clipCandidates, sliceBuffer } from './clip'
 import type { LibrarySong, SongManifest } from './library'
 import { loadFavorites } from './favorites'
 import { pickSongs } from './picker'
 import type { OwnMusicMix } from './phoneLibrary'
+
+export interface RoundAudio {
+  /** Already cut to the clip. */
+  buffer: AudioBuffer
+  title: string
+  subtitle: string
+}
 
 /** Where a song's candidate sections are remembered (v2: a list of sections, not one). */
 function clipCacheKey(s: LibrarySong) {

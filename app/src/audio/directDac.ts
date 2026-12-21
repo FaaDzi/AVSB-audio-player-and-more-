@@ -86,7 +86,6 @@ export function setDirectView(patch: Partial<DirectView>) {
   view = next
   listeners.forEach((l) => l())
 }
-export const getDirectView = () => view
 export const useDirectView = () =>
   useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => view)
 

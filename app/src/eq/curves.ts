@@ -11,10 +11,6 @@ export interface Taste {
   tilt: number
 }
 
-export const NO_TASTE: Taste = { bass: 0, treble: 0, tilt: 0 }
-
-export const isNoTaste = (t: Taste) => !t.bass && !t.treble && !t.tilt
-
 /** The taste adjustments as a curve (dB) on `grid`: AutoEq's shelf settings (Q 0.7). */
 export function tasteCurve(grid: ArrayLike<number>, t: Taste): Float64Array {
   const out = new Float64Array(grid.length)
@@ -42,7 +38,3 @@ export function tameTreble(grid: ArrayLike<number>, curve: ArrayLike<number>, fr
   return out
 }
 
-/** a + b, pointwise. */
-export function addCurves(a: ArrayLike<number>, b: ArrayLike<number>): Float64Array {
-  return Float64Array.from(a, (v, i) => v + b[i])
-}

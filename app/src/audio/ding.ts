@@ -1,11 +1,13 @@
 // §104 C: calibration sounds: a short ding per step and a rising chime when it's all done. Made in code, so it needs no file and
 // plays even when the game sounds are off.
+import { registerAudioContext } from '../platform'
+
 let ctx: AudioContext | null = null
 
 /** 'step': one short note (a calibration step passed); 'done': a rising three-note chime (all finished). */
 export function playDing(kind: 'step' | 'done' = 'done', volume = 0.25) {
   try {
-    ctx ??= new AudioContext()
+    if (!ctx) registerAudioContext(ctx = new AudioContext())
     void ctx.resume()
     const now = ctx.currentTime
     // a step: E6; finished: E6, A6, E7 rising

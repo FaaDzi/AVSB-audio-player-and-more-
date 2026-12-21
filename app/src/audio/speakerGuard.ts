@@ -123,12 +123,6 @@ function start() {
   void AudioRoute.addListener('change', (r) => onRoute(!!r.speaker)).catch(() => {})
 }
 
-/** Is music going to the phone's own speaker right now? */
-export function phoneSpeakerOn(): boolean {
-  start()
-  return onSpeaker
-}
-
 /** Called with the new state whenever the output switches to or from the phone's speaker. */
 export function onPhoneSpeaker(cb: (speaker: boolean) => void): () => void {
   start()

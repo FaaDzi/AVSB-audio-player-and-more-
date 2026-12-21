@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type { ReviewData, ReviewPoint } from './reviews'
 
 /** Reviewers with a bundled profile picture (public/img/reviewers, their public channel avatars). */
@@ -172,21 +171,3 @@ export function ReviewThread({ data, id }: { data: ReviewData | null; id: string
   )
 }
 
-/** Several models' reviews, one at a time, picked with a switch on top. */
-export function ReviewSwitch({ data, items }: { data: ReviewData | null; items: { id: string; label: string }[] }) {
-  const [on, setOn] = useState(0)
-  const cur = items[Math.min(on, items.length - 1)]
-  if (!cur) return null
-  return (
-    <div className="rt-switch-wrap">
-      <div className="rt-switch" role="tablist">
-        {items.map((it, i) => (
-          <button key={it.id} type="button" role="tab" aria-selected={i === on} className={i === on ? 'on' : ''} onClick={() => setOn(i)}>
-            {it.label}
-          </button>
-        ))}
-      </div>
-      <ReviewThread data={data} id={cur.id} />
-    </div>
-  )
-}

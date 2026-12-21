@@ -820,8 +820,6 @@ export function MetadataNamingSection() {
   )
 }
 
-export const MetadataPage = MetadataNamingSection
-export const LocalLibraryPage = LibraryFolders
 
 /** The same song found more than once: same title and artist, lengths within 2 seconds. */
 export function DuplicatesPage() {

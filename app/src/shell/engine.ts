@@ -201,7 +201,6 @@ export const setEngineEvents = (e: EngineEvents) => { events = e }
 
 let isBufferingState = false
 const bufferingListeners = new Set<() => void>()
-export const isEngineBuffering = () => isBufferingState
 export function setEngineBuffering(b: boolean) {
   if (isBufferingState === b) return
   isBufferingState = b

@@ -42,10 +42,6 @@ export function loadFit(): FitSettings {
   }
 }
 
-export function saveFit(f: FitSettings) {
-  try { localStorage.setItem(KEY, JSON.stringify(f)) } catch { /* ignore */ }
-}
-
 /** The fit only applies to the IEM it was measured with (balance and ear gain are about you, so they stay). */
 export function fitFor(fit: FitSettings, iemId: string | null): FitSettings {
   return iemId && fit.iemId === iemId ? fit : { ...DEFAULT_FIT, balanceDb: fit.balanceDb, earGainDb: fit.earGainDb }

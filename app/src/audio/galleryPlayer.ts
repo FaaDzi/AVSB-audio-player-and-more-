@@ -46,14 +46,6 @@ export function fairOffOn(): boolean {
   }
 }
 
-export function setFairOffOn(on: boolean) {
-  try {
-    localStorage.setItem(FAIR_OFF_KEY, on ? '1' : '0')
-  } catch {
-    /* ignore */
-  }
-}
-
 /** How long before a song's end the next one is asked for (s), so it's decoded in time. */
 const NEAR_END_S = 45
 

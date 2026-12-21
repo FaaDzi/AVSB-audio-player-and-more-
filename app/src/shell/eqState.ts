@@ -14,11 +14,6 @@ export const BANDS: Record<number, number[]> = {
 /** Bandwidth that suits the spacing of each band count, so neighbouring bands blend without gaps. */
 const BAND_Q: Record<number, number> = { 5: 0.7, 10: 1.41, 15: 2.1, 31: 4.3 }
 
-export interface ShaperBand {
-  gain: number
-  freq: number
-}
-
 export interface ShaperParams {
   bassGain: number
   bassFreq: number

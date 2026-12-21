@@ -312,12 +312,6 @@ export function addProfileItem(item: Omit<GearProfileItem, 'color'> & { color?: 
   saveGearProfile({ ...profile, items: updatedItems })
 }
 
-/** Check if a target ID is selected in the device's profile. */
-export function isProfileTargetSelected(targetId: string, deviceId?: string | null): boolean {
-  const profile = getGearProfile(deviceId)
-  return profile.items.some((i) => i.id === targetId)
-}
-
 /** Toggle a reference target on or off in the profile. */
 export function toggleProfileTarget(target: { id: string; name: string; color?: string }, deviceId?: string | null) {
   const profile = getGearProfile(deviceId)

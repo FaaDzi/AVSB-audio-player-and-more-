@@ -94,10 +94,3 @@ export function appendHistory(entry: HistoryEntry) {
   }
 }
 
-export function clearHistory() {
-  try {
-    localStorage.removeItem(HISTORY_KEY)
-  } catch {
-    /* ignore */
-  }
-}

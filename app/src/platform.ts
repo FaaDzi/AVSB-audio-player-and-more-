@@ -1,9 +1,7 @@
-import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
-import { runBack } from './game/backStack'
 import { logLine } from './shell/logs'
 
 /** Running as the Android app (Capacitor), not the Windows exe or a browser. */
@@ -47,22 +45,11 @@ const restQuiet = (now = false) => {
   }
 }
 if (typeof window !== 'undefined' && typeof window.setInterval === 'function') window.setInterval(restQuiet, 5000)
-
-function handleAppVisibility(isActive: boolean) {
-  document.body.classList.toggle('app-backgrounded', !isActive)
-  for (const [ctx, sources] of registeredAudioContexts) {
-    try {
-      if (!isActive && ctx.state === 'running' && ![...sources].some((m) => m.playing)) {
-        void ctx.suspend()
-        // §123: a music player's context stays at rest until it plays (its play() resumes it)
-      } else if (isActive && ctx.state === 'suspended' && ![...sources].length) {
-        void ctx.resume()
-      }
-    } catch {
-      /* AudioContext state transitions may throw if closed or invalid */
-    }
-  }
-}
+// short sounds (no music source) start their context again by themselves; left running it keeps the output awake
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return
+  for (const [ctx, sources] of registeredAudioContexts) if (!sources.size && ctx.state === 'running') void ctx.suspend().catch(() => {})
+})
 
 /**
  * Android: a foreground "media playback" service while music plays (so Android doesn't stop the
@@ -137,9 +124,6 @@ export function finishBulkProgress(summary: string) {
 export function onBulkStop(cb: () => void) {
   if (isAndroid()) void BulkWork.addListener('stop', cb)
 }
-
-/** Fired on window when another app takes the audio (or the earphones are unplugged): playing screens pause themselves. */
-export const AUDIO_INTERRUPTED = 'app-audio-interrupted'
 
 /** A press on the notification, lock screen, earphone/Bluetooth buttons or media keys. */
 export interface MediaControl {
@@ -443,12 +427,6 @@ export function setSystemAppearance(darkIcons: boolean, bgColor: string) {
     .catch(() => {})
 }
 
-/** Close the app: the window on Windows, the activity on Android. */
-export function quitApp() {
-  if (isAndroid()) void App.exitApp()
-  else window.close()
-}
-
 /** Minimize Android activity to background without stopping audio playback. */
 export function moveToBackground() {
   if (!isAndroid()) return
@@ -486,41 +464,6 @@ export async function saveFile(name: string, blob: Blob) {
 }
 
 /**
- * Android glue, called once at start-up: the back button acts like Esc (and leaves the
- * app from the main menu), and links that would open a new window go to the system browser.
- */
-export function setUpAndroid() {
-  if (!isAndroid()) return
-  document.documentElement.classList.add('platform-android')
-
-  void App.addListener('appStateChange', ({ isActive }) => handleAppVisibility(isActive))
-  void MediaPlayback.addListener('focusLost', () => window.dispatchEvent(new Event(AUDIO_INTERRUPTED))).catch(() => {})
-  void MediaPlayback.addListener('control', sendControl).catch(() => {})
-  document.addEventListener('visibilitychange', () => {
-    handleAppVisibility(document.visibilityState === 'visible')
-  })
-  void App.addListener('backButton', () => {
-    if (runBack()) return
-    if (document.querySelector('.jackbox-main-menu')) {
-      void App.exitApp()
-      return
-    }
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-  })
-  document.addEventListener(
-    'click',
-    (e) => {
-      const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null
-      if (a && /^https?:/.test(a.href) && a.target === '_blank') {
-        e.preventDefault()
-        openExternal(a.href)
-      }
-    },
-    true,
-  )
-}
-
-/**
  * The new UI's player (plan §70 C3) on the same notification, lock screen and headset buttons as the old app: the
  * service runs while it plays and for a while paused, and presses arrive through `listener`. Returns the unsubscribe.
  */
@@ -552,7 +495,12 @@ export function setMediaActive(on: boolean) {
   else void MediaPlayback.stop().catch(() => {})
 }
 export function onMediaControls(listener: (c: MediaControl) => void): () => void {
-  if (!isAndroid()) return () => {}
+  if (!isAndroid()) {
+    // the keyboard's media keys and Windows' own media controls (setNowPlaying above)
+    const heard = (e: Event) => listener((e as CustomEvent<MediaControl>).detail)
+    window.addEventListener(MEDIA_CONTROL, heard)
+    return () => window.removeEventListener(MEDIA_CONTROL, heard)
+  }
   const off = [
     MediaPlayback.addListener('control', listener),
     // another app took the sound, or the earphones came out: pause like a press would

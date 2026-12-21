@@ -1,6 +1,4 @@
-import { Capacitor, registerPlugin } from '@capacitor/core'
-import { useSyncExternalStore } from 'react'
-import { isAndroid } from '../platform'
+import { Capacitor } from '@capacitor/core'
 import { cleanSongName, type LibrarySong } from './library'
 
 /**
@@ -34,12 +32,7 @@ export interface PhoneFolder {
   hidden: boolean
 }
 
-const MusicLibrary = registerPlugin<{
-  allowed(): Promise<{ allowed: boolean }>
-  scan(): Promise<{ songs: PhoneSong[] }>
-}>('MusicLibrary')
 
-const SCANNED_KEY = 'phone-scanned-v1'
 const HIDDEN_KEY = 'phone-hidden-folders-v1'
 const MATCHES_KEY = 'phone-in-matches-v1'
 export const OWN_MUSIC_MIX_KEY = 'iem-own-music-testing-mix-v1'
@@ -60,15 +53,6 @@ const write = (k: string, v: string) => {
 }
 
 export type OwnMusicMix = 0 | 0.25 | 0.5 | 0.75 | 1
-
-/** How much of a match's music can come from the phone's own songs (Settings → Songs). */
-export const OWN_MUSIC_MIX_OPTIONS: readonly { value: OwnMusicMix; label: string }[] = [
-  { value: 0, label: 'None' },
-  { value: 0.25, label: 'Little' },
-  { value: 0.5, label: 'Half' },
-  { value: 0.75, label: 'More' },
-  { value: 1, label: 'All' },
-]
 
 export function getStoredOwnMusicMix(): OwnMusicMix {
   const stored = read(OWN_MUSIC_MIX_KEY)
@@ -183,43 +167,6 @@ function rebuild(next: Partial<State>) {
   subs.forEach((cb) => cb())
 }
 
-const subscribe = (cb: () => void) => {
-  subs.add(cb)
-  return () => subs.delete(cb)
-}
-
-export function usePhoneLibrary(): State {
-  return useSyncExternalStore(subscribe, () => state)
-}
-
-/**
- * Scan the phone. `ask`: the user pressed Scan (asks for the permission if needed); otherwise
- * it's the quiet rescan at launch, which only runs if a scan was done before and is still allowed.
- */
-export async function scanPhone(ask: boolean): Promise<void> {
-  if (!isAndroid() || state.scanning) return
-  try {
-    if (!ask) {
-      if (read(SCANNED_KEY) !== '1') return
-      const { allowed } = await MusicLibrary.allowed()
-      if (!allowed) return
-    }
-    rebuild({ scanning: true, denied: false })
-    const { songs } = await MusicLibrary.scan()
-    write(SCANNED_KEY, '1')
-    rebuild({ songs, scanning: false })
-  } catch (e) {
-    rebuild({ scanning: false, denied: /denied/i.test(String(e)) })
-  }
-}
-
-export function setFolderHidden(key: string, hidden: boolean) {
-  const h = new Set(state.hidden)
-  if (hidden) h.add(key)
-  else h.delete(key)
-  write(HIDDEN_KEY, JSON.stringify([...h]))
-  rebuild({ hidden: h })
-}
 
 export function getHiddenFolderKeys(): Set<string> {
   return new Set(state.hidden)
@@ -237,9 +184,3 @@ export function setOwnMusicMix(mix: OwnMusicMix) {
   rebuild({ ownMusicMix: mix, inMatches: mix > 0 })
 }
 
-/** Mix the phone's songs into matches (off by default: a phone holds voice notes and podcasts too). */
-export function setPhoneInMatches(on: boolean) {
-  setOwnMusicMix(on ? 0.5 : 0)
-}
-
-export const isPhoneSong = (s: { id: string }) => s.id.startsWith('extra-phone-')

@@ -420,8 +420,6 @@ export async function lookUp(song: Track, coversFirst = false): Promise<Lookup> 
   return fallback
 }
 
-export const lookupTrackDetails = lookUp
-
 async function lookUpAs(t: Track, coversFirst = false): Promise<Lookup> {
   const { order, off } = providerOrder()
   const missing = new Set(missingFields(t))

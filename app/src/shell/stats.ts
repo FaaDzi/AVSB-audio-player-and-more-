@@ -105,5 +105,4 @@ function save(next: Listening) {
 
 export const recordListen = (l: Listen) => save(addListen(getListening(), l))
 export const resetLearning = () => save({ ...getListening(), learned: {}, autoplayed: 0 })
-export const clearListening = () => save(EMPTY)
 export const useListening = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l) } }, getListening)

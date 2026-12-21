@@ -12,7 +12,9 @@ import { prepareMatch } from '../../audio/match'
 import { songGainDb } from '../../audio/smartVolume'
 import { songLevel } from '../../audio/songLevel'
 import { fireConfetti, sfx } from '../../audio/sfx'
-import type { RoundAudio } from '../../match/MatchView'
+import { useMusicHold } from '../../audio/duck'
+import { onMediaControls, setMediaActive } from '../../platform'
+import type { RoundAudio } from '../../songs/rounds'
 import { newMatch, recordRound, winsNeeded, type MatchState, type Side } from '../../match/state'
 import { matchPlayer } from './engine'
 import type { BackSpace } from '../../audio/backSpace'
@@ -246,6 +248,12 @@ export function MatchPage(p: {
     return () => cancelAnimationFrame(raf.current)
   }, [playing, player])
   useEffect(() => () => player.pause(), [player])
+  // the phone's audio focus while a song plays, so a call or unplugged earphones pause it; media keys work here too
+  useMusicHold(true)
+  useEffect(() => {
+    setMediaActive(playing)
+    return () => setMediaActive(false)
+  }, [playing])
 
   const showRaw = getSetting('tourney_raw_mode') !== false
   const [isRaw, setIsRaw] = useState(false)
@@ -266,6 +274,11 @@ export function MatchPage(p: {
     }
     setPlaying(player.playing)
   }, [player])
+  const pressed = useRef<(play: boolean) => void>(() => {})
+  pressed.current = (play) => { if (audio && !decided && play !== player.playing) playPause() }
+  useEffect(() => onMediaControls((c) => {
+    if (c.action === 'play' || c.action === 'pause') pressed.current(c.action === 'play')
+  }), [])
   const startRaw = useCallback(() => {
     if (isRaw) return
     setIsRaw(true)

@@ -1,5 +1,3 @@
-import { bridge } from '../fit/system'
-import { loadInstalledSongs } from './cloudSongs'
 
 export type Category = 'bass' | 'vocals' | 'treble' | 'acoustic' | 'stage' | 'busy'
 
@@ -49,12 +47,6 @@ export interface LibrarySong extends SongInfo {
 }
 
 export const AUDIO_EXT = /\.(wav|flac|mp3|m4a|aac|ogg|opus|aiff?)$/i
-
-export async function loadManifest(url = `${import.meta.env.BASE_URL}data/songs.json`): Promise<SongManifest> {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`Failed to load ${url}: ${res.status}`)
-  return res.json()
-}
 
 const norm = (s: string) =>
   s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -113,101 +105,12 @@ export function buildLibrary(manifest: SongManifest, files: SongFile[]): { songs
   return { songs, missing }
 }
 
-const FOLDER_KEY = 'songs-folder-v1'
-
-/** Is a songs folder of your own remembered (the exe), instead of our songs? */
-export function hasSongsFolder(): boolean {
-  try {
-    return !!localStorage.getItem(FOLDER_KEY)
-  } catch {
-    return false
-  }
-}
-
 /** The picked folder's path, from one file's absolute path and its path relative to that folder. */
 export function pickedFolder(abs: string, rel: string): string | null {
   const depth = rel.split('/').length - 1 // folders between the picked folder and the file
   if (!abs || depth < 1) return null
   const parts = abs.split(/[\\/]/)
   return parts.slice(0, parts.length - depth).join('\\')
-}
-
-/**
- * Remember the folder the songs were picked from (its path only, never the audio), so the
- * exe can list and read the files from disk on the next launch. Browser builds can't, and
- * simply ask for the folder again.
- */
-export async function savePersistedFiles(files: File[]): Promise<void> {
-  const b = bridge()
-  const first = files.find((f) => AUDIO_EXT.test(f.name))
-  if (!b?.pathOfFile || !first) return
-  const abs = b.pathOfFile(first)
-  const rel = (first as File & { webkitRelativePath?: string }).webkitRelativePath ?? ''
-  const folder = pickedFolder(abs, rel)
-  if (!folder) return
-  try {
-    localStorage.setItem(FOLDER_KEY, folder)
-  } catch {
-    /* storage unavailable: the folder just won't be remembered */
-  }
-}
-
-/**
- * Installed songs: the 10 permanent built-in songs + any on-demand downloaded songs
- * currently stored in writable storage (Android Filesystem, Desktop userData, or browser IndexedDB).
- */
-export async function loadBundledSongs(): Promise<SongFile[] | null> {
-  try {
-    const installed = await loadInstalledSongs()
-    return installed.length > 0 ? installed : null
-  } catch {
-    return null
-  }
-}
-
-/**
- * Songs to load at start-up: the bundled copies on Android, else the remembered folder
- * read from disk on demand; null if none or not in the exe.
- */
-export async function loadPersistedFiles(): Promise<SongFile[] | null> {
-  const b = bridge()
-  let folder: string | null = null
-  try {
-    folder = localStorage.getItem(FOLDER_KEY)
-  } catch {
-    /* ignore */
-  }
-  if (folder && b?.listSongs && b?.readSong) {
-    const readSong = b.readSong
-    try {
-      const list = await b.listSongs(folder)
-      if (list.length > 0) {
-        return list.map((f) => ({
-          name: f.name,
-          size: f.size,
-          arrayBuffer: async () => {
-            const u8 = await readSong(f.path)
-            return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength) as ArrayBuffer
-          },
-        }))
-      }
-    } catch {
-      /* custom folder inaccessible, fall back to bundled songs */
-    }
-  }
-
-  // Load bundled songs on both Android and Desktop/Web!
-  return loadBundledSongs()
-}
-
-export async function clearPersistedFiles(): Promise<void> {
-  try {
-    localStorage.removeItem(FOLDER_KEY)
-    // an earlier build kept copies of the audio here; make sure none are left behind
-    indexedDB?.deleteDatabase('iem-song-crate-v1')
-  } catch {
-    /* ignore */
-  }
 }
 
 // words that mark a bracket (or a trailing tag) as video/upload noise rather than part of the title

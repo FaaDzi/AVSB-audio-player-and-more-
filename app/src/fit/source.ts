@@ -28,14 +28,6 @@ export function sourceFor(s: SourceSettings, out: { label: string; usb: string |
   return mine ? s : { ...DEFAULT_SOURCE, iemOhm: s.iemOhm }
 }
 
-/** Ranges for a source you can't name: label, value used, what typically has it. */
-export const OUTPUT_PRESETS: [string, number, string][] = [
-  ['< 1 Ω', 0.5, 'Most current dongles and DAPs'],
-  ['1–2 Ω', 1.5, 'Some older dongles, many phones'],
-  ['~5 Ω', 5, 'Some phone and tablet jacks'],
-  ['10 Ω+', 10, 'Some laptop and PC jacks'],
-]
-
 export interface SourceCheck {
   level: 'ok' | 'caution' | 'warn' | 'unknown'
   text: string

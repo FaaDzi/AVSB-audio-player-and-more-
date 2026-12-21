@@ -49,7 +49,6 @@ import { setSound, useSound } from '../sound/soundState'
 import { loadFit } from '../../fit/fit'
 import { rememberAutoEq } from '../sound/autoEqFollow'
 import { airMode } from '../../audio/filter'
-import { resolveStyleScope, type ThemeStyleScope } from '../theme'
 
 /** The top-right corner of the Settings title bar. A page puts its own icons there. */
 export const HeaderSlot = createContext<HTMLElement | null>(null)
@@ -1547,65 +1546,6 @@ export function PriorityPage({ kind }: { kind: 'lyrics' | 'metadata' }) {
       )}
     </>
   )
-}
-
-/** §73.D4 — Theme Mode Scope selector supporting 'gameshow' and 'clean'. */
-export function ThemePage() {
-  useSettings()
-  const scope = resolveStyleScope(getSetting('style'))
-  const setScope = (next: ThemeStyleScope) => {
-    const label = next === 'gameshow' ? 'Game show' : 'Material'
-    setSetting('style', label)
-  }
-  const options: { id: ThemeStyleScope; title: string; sub: string; icon: string; badge?: string }[] = [
-    {
-      id: 'gameshow',
-      title: 'Game Show / Party',
-      sub: 'Full game show stage styling across Home, Library, Tournament, Sidebar, and Player Bar.',
-      icon: 'music_note',
-      badge: 'Party',
-    },
-    {
-      id: 'clean',
-      title: 'Material',
-      sub: 'Modern minimalist theme across the entire app.',
-      icon: 'palette',
-    },
-  ]
-  return (
-    <section className="ms-set-section">
-      <h3>Theme Mode Scope</h3>
-      <div className="ms-set-group" role="radiogroup" aria-label="Theme Mode Scope">
-        {options.map((o) => {
-          const on = scope === o.id
-          return (
-            <button
-              type="button"
-              key={o.id}
-              role="radio"
-              aria-checked={on}
-              className="ms-set-row clickable"
-              onClick={() => setScope(o.id)}
-            >
-              <Icon name={o.icon} />
-              <span className="grow ms-set-text">
-                <span className="ms-set-label">
-                  {o.title}
-                  {o.badge && <em className="ms-set-badge">{o.badge}</em>}
-                </span>
-                <small>{o.sub}</small>
-              </span>
-              <span className={`ms-pick-dot${on ? ' on' : ''}`} />
-            </button>
-          )
-        })}
-      </div>
-    </section>
-  )
-}
-
-export function SpatialCrossfeedPage() {
-  return <SpatialCrossfeedSection part="spatial" />
 }
 
 // ---------- §73.A3 Secondary Audio Diagnostics & Guides ----------

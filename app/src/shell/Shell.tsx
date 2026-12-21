@@ -40,6 +40,7 @@ import { useEqLink } from './eqLink'
 import { useOutputFollow } from './sound/outputGear'
 import { startDownloads } from './downloads'
 import { useSystemEq, useSystemEqOwnPlayback } from './sound/systemEq'
+import { musicHeld } from '../audio/duck'
 import { dismissNowPlaying, moveToBackground, onMediaControls, setMediaActive, setNowPlaying as showOnLockScreen } from '../platform'
 
 function shuffled<T>(list: T[]): T[] {
@@ -332,6 +333,7 @@ export function Shell() {
   controls.current = { setPlaying, step, setPosition, setShuffle, setRepeat, shuffle, repeat }
   useEffect(() => onMediaControls((c) => {
     const k = controls.current
+    if (musicHeld() && c.action !== 'pause') return
     const why = c.why ?? 'notification, lock screen or headset'
     if (c.action === 'play') k.setPlaying(true, why)
     else if (c.action === 'pause') k.setPlaying(false, why)

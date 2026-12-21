@@ -1,9 +1,8 @@
 import { useEffect } from 'react'
 
 /**
- * Tests that need quiet (Settings' tones, hearing check, HRTF picker, "Does it sound like it?",
- * the gallery's tone sweep) hold the music while they play. The gallery fades its song out and
- * pauses; when the last hold is released it resumes from the same spot with a fade-in.
+ * Something else is using the sound (a tournament match, the HRTF test): while it's held, the media keys don't start
+ * or skip the player's songs (Shell.tsx).
  */
 const holds = new Set<symbol>()
 const subs = new Set<(held: boolean) => void>()

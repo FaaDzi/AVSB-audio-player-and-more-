@@ -30,7 +30,6 @@ function scallop(lobes: number, depth: number): string {
   return `polygon(${points.join(',')})`
 }
 const AVATAR_SHAPE = scallop(9, 0.1)
-const BADGE_SHAPE = scallop(12, 0.2)
 
 export const sortMenuItems = (current: SortMode, choose: (mode: SortMode) => void) =>
   SORTS.map(([id, label]) => ({ label, icon: sortIcon(id), checked: id === current, onSelect: () => choose(id) }))
@@ -340,20 +339,6 @@ function Folders({ folders }: { folders: ReturnType<typeof groupFolders> }) {
       )}
     </div>
     </>
-  )
-}
-
-/** Shown only when the library has tracks from the last four weeks. */
-export function RewindBanner() {
-  return (
-    <div className="ms-rewind">
-      <span className="ms-rewind-badge" style={{ clipPath: BADGE_SHAPE }}><Icon name="auto_awesome" fill size={24} /></span>
-      <div className="grow">
-        <b>Rewind</b>
-        <p>Your last 4 weeks are ready to replay</p>
-      </div>
-      <Icon name="chevron_right" />
-    </div>
   )
 }
 

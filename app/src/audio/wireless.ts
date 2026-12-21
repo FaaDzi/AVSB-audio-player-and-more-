@@ -24,17 +24,6 @@ export function hasAdaptiveEq(name: string): boolean {
   return ADAPTIVE_EQ.test(name)
 }
 
-export const ADAPTIVE_EQ_TIP =
-  "These buds retune themselves to your ear (Adaptive EQ / CustomTune), and most can't switch it off. It partly undoes the simulation, so differences come through smaller than they really are."
-
-/** What to tell someone listening on wireless earbuds, shortest first. */
-export const WIRELESS_TIPS: string[] = [
-  "Turn off the buds' own EQ, sound modes and spatial audio / head tracking in their app — the simulation assumes them flat.",
-  'Pick the measured variant that matches how you wear them (e.g. "ANC on" or "ANC off").',
-  'Bluetooth codecs (SBC, AAC, LDAC) compress the sound a little. The tuning differences still come through; very fine detail can blur.',
-  'Fit and tips change the bass more than anything else. Run the Fit & Seal check in Settings.',
-]
-
 /** Windows names a Bluetooth headset's call mode "Headset … Hands-Free": mono, low quality, no good for listening tests. */
 export function isHandsFreeLabel(label: string): boolean {
   return /hands-?free|\bheadset\b.*\bAG\b|\bHFP\b/i.test(label)

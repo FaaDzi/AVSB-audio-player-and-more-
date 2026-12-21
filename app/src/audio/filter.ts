@@ -50,15 +50,6 @@ export function airMode(): 'auto' | 'held' | 'measured' {
   }
 }
 
-export function setAirMode(m: 'auto' | 'held' | 'measured') {
-  try {
-    if (m === 'auto') localStorage.removeItem(AIR_KEY)
-    else localStorage.setItem(AIR_KEY, m === 'held' ? '1' : '0')
-  } catch {
-    /* ignore */
-  }
-}
-
 /** Is the air held back where no per-pair decision is made (the tournament)? Only 'measured' turns it off. */
 export function airHeld(): boolean {
   return airMode() !== 'measured'
@@ -241,23 +232,6 @@ export function firPhase(): FirPhase {
   }
 }
 
-const phaseListeners = new Set<(p: FirPhase) => void>()
-
-export function setFirPhase(p: FirPhase) {
-  try {
-    if (p === 'linear') localStorage.setItem(PHASE_KEY, p)
-    else localStorage.removeItem(PHASE_KEY)
-  } catch {
-    /* ignore */
-  }
-  for (const cb of [...phaseListeners]) cb(p)
-}
-
-/** Called when the phase setting changes (the gallery rebuilds its playing filter); returns the unsubscribe. */
-export function onFirPhaseChange(cb: (p: FirPhase) => void): () => void {
-  phaseListeners.add(cb)
-  return () => void phaseListeners.delete(cb)
-}
 
 /** The gallery's and matches' EQ filter, in the phase the user picked. */
 export function designFir(grid: ArrayLike<number>, curveDb: ArrayLike<number>, sampleRate: number, taps = 4096, phase: FirPhase = firPhase()): Float32Array {
