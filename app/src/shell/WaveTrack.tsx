@@ -31,8 +31,8 @@ export const WAVE = {
   ],
   /** §99: under the play / previous / next buttons (the PC bar) the swell eases down to this share, softly. */
   calm: 0.35, calmEdge: 56,
-  /** Humps fade out over this much before the handle; at the start they begin at the bar's own edge (§139). */
-  fade: 28,
+  /** Humps fade out over this much before the handle, and rise over `lead` out of the bar's rounded start (no wall). */
+  fade: 28, lead: 18,
   /** §124: the whole loop (handle and wave) runs at 45 a second, 30 on the phone: each pass composites a frame. */
   rampMs: 400, tickMs: 1000 / (isAndroid() ? 30 : 45),
   /** The position arrives twice a second (engine.ts); in between, the bar's end and the handle glide over this long. */
@@ -84,9 +84,9 @@ export function calmAt(x: number, from: number, to: number): number {
   return WAVE.calm + (1 - WAVE.calm) * t * t * (3 - 2 * t)
 }
 
-/** Fades the humps to nothing over the last `WAVE.fade` px of the played part, before the handle. */
-export function edgeFade(x: number, end: number): number {
-  const t = (end - x) / WAVE.fade
+/** The humps' share at `x`: rising softly over `WAVE.lead` px from the bar's start, fading over `WAVE.fade` before the handle. */
+export function edgeFade(x: number, start: number, end: number): number {
+  const t = Math.min((x - start) / WAVE.lead, (end - x) / WAVE.fade)
   return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)
 }
 
@@ -285,7 +285,7 @@ export function WaveTrack({ share, moving, compact = false, seconds = 0 }: { sha
         ctx.globalAlpha = layer.alpha
         ctx.beginPath()
         ctx.moveTo(start, top)
-        for (let x = start; x <= end; x += 3) ctx.lineTo(x, top - lift * humpAt(x, length, shifts[k]) * edgeFade(x, end) * calmAt(x, calm.from, calm.to))
+        for (let x = start; x <= end; x += 3) ctx.lineTo(x, top - lift * humpAt(x, length, shifts[k]) * edgeFade(x, start, end) * calmAt(x, calm.from, calm.to))
         ctx.lineTo(end, top)
         ctx.closePath()
         ctx.fill()
