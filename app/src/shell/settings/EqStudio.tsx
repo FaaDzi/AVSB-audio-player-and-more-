@@ -113,6 +113,8 @@ export function EqGraph(props: {
   // §139 A12: lines switched off in the legend, and "+ Node" (a tap anywhere adds a filter)
   const [off, setOff] = useState<ReadonlySet<string>>(new Set())
   const [adding, setAdding] = useState(false)
+  // nodes as small coloured dots that sit on the line instead of covering it (kept between visits)
+  const [dots, setDots] = useState(() => getSetting('eqdots') === true)
   const key = (id: string, label: string) => (
     <button
       type="button"
@@ -251,7 +253,7 @@ export function EqGraph(props: {
           <button
             type="button"
             key={i}
-            className={`ms-eqg-handle${sel === i ? ' on' : ''}${denseBands ? ' dense' : ''}${crowdedPeq ? ' crowded' : ''}`}
+            className={`ms-eqg-handle${dots && props.freeHz ? ' dot' : ''}${sel === i ? ' on' : ''}${denseBands ? ' dense' : ''}${crowdedPeq ? ' crowded' : ''}`}
             style={{ left: `${xOf(h.hz) / 10}%`, top: `${(yOf(h.db) / H) * 100}%`, '--c': props.freeHz ? (h.kind ? KIND_COLOR[h.kind] : filterColor(i)) : undefined } as React.CSSProperties}
             aria-label={`${hzLabel(h.hz)}, ${signed(h.db)}`}
             onPointerDown={(e) => {
@@ -281,7 +283,7 @@ export function EqGraph(props: {
               e.preventDefault()
             }}
           >
-            {props.freeHz ? i + 1 : ''}
+            {props.freeHz && !dots ? i + 1 : ''}
           </button>
         ))}
         {selHandle && props.freeHz && (
@@ -332,7 +334,12 @@ export function EqGraph(props: {
           {lines.after && key('after', 'With EQ')}
           {key('eq', 'EQ')}
           {earLines && <>{key('ear-l', 'Left')}{key('ear-r', 'Right')}</>}
-          {props.freeHz && props.onAdd && <button type="button" className={`add${placing ? ' on' : ''}`} aria-pressed={placing} title="Tap anywhere on the graph to add a filter" onClick={() => setAdding(!adding)}>+ Node</button>}
+          {props.freeHz && handles.length > 0 && (
+            <button type="button" className={`act dots${dots ? ' on' : ''}`} aria-pressed={dots} title="Show the nodes as small dots on the line" onClick={() => { setDots(!dots); setSetting('eqdots', !dots) }}>
+              Small nodes
+            </button>
+          )}
+          {props.freeHz && props.onAdd && <button type="button" className={`act add${placing ? ' on' : ''}`} aria-pressed={placing} title="Tap anywhere on the graph to add a filter" onClick={() => setAdding(!adding)}>+ Node</button>}
         </div>
       )}
     </div>
