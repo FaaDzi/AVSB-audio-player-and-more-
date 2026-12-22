@@ -107,7 +107,7 @@ export function useTrackMenu(playlistId?: string) {
         : []),
       ...(downloadable([t]).length ? [{ label: 'Download', icon: 'download', divider: true, onSelect: () => downloadSongs([t]) }] : []),
       // §80 A: a phone song the PC doesn't have (a "missing song" in a shared playlist) goes into its library
-      ...(android && !remotePc && phoneLink?.upload
+      ...(android && !remotePc && !t.pcTwin && phoneLink?.upload
         ? [{
             label: 'Send to PC',
             icon: 'upload',

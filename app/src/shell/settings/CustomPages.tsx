@@ -1355,7 +1355,7 @@ export function Logs() {
               setSharing(false)
               const text = `AVSB ${version}\n${logs.map((l) => l.join('  ')).join('\n')}\n`
               // closing the phone's share sheet without choosing also lands here: nothing to report
-              void saveFile(`AVSB log ${new Date().toISOString().slice(0, 10)}.txt`, new Blob([text], { type: 'text/plain' })).catch(() => {})
+              void saveFile(`AVSB log ${new Date().toLocaleDateString('sv-SE')}.txt`, new Blob([text], { type: 'text/plain' })).catch(() => {})
             }}>{phoneLink ? 'Share' : 'Save as a file'}</button>
           </>}
         >
