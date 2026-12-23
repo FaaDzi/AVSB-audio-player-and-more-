@@ -110,9 +110,8 @@ export function EqGraph(props: {
   const [hover, setHover] = useState<number | null>(null)
   const [innerSel, setInnerSel] = useState<number | null>(null)
   const [dbRange, setDbRange] = useState<(typeof DB_SCALES)[number]>(18)
-  // §139 A12: lines switched off in the legend, and "+ Node" (a tap anywhere adds a filter)
+  // §139 A12: lines switched off in the legend
   const [off, setOff] = useState<ReadonlySet<string>>(new Set())
-  const [adding, setAdding] = useState(false)
   // nodes as small coloured dots that sit on the line instead of covering it (kept between visits)
   const [dots, setDots] = useState(() => getSetting('eqdots') === true)
   const key = (id: string, label: string) => (
@@ -125,7 +124,6 @@ export function EqGraph(props: {
       {label}
     </button>
   )
-  const placing = adding && !!props.onAdd && props.freeHz && props.toneHz === null
   const sel = props.selected !== undefined ? props.selected : innerSel
   const setSel = (i: number | null) => {
     setInnerSel(i)
@@ -184,16 +182,18 @@ export function EqGraph(props: {
     if (!fingers.current.size) drag.current = null
   }
   const maxBoost = Math.max(0, ...Array.from(eqDb))
-  const readHz = props.toneHz ?? hover
+  const selHandle = sel !== null ? handles[sel] : undefined
+  // one readout at a time: the selected node's, else the tone's or the pointer's
+  const nodeRead = props.freeHz ? selHandle : undefined
+  const readHz = props.toneHz ?? (nodeRead ? null : hover)
   const readDb = readHz === null ? null : lines.afterDb ? curveAt(grid, lines.afterDb, readHz) : curveAt(grid, eqDb, readHz)
   const denseBands = !props.freeHz && handles.length >= 15
   const crowdedPeq = props.freeHz && handles.length >= 12
-  const selHandle = sel !== null ? handles[sel] : undefined
   const selLeftPct = selHandle ? Math.max(12, Math.min(88, xOf(selHandle.hz) / 10)) : 50
   const selTopPct = selHandle ? (yOf(selHandle.db) / H) * 100 : 50
 
   return (
-    <div className={`ms-eqg${placing ? ' placing' : ''}${props.compact ? ' compact' : ''}${props.on ? ' on' : ''}${props.toneHz !== null ? ' tone' : ''}`}>
+    <div className={`ms-eqg${props.compact ? ' compact' : ''}${props.on ? ' on' : ''}${props.toneHz !== null ? ' tone' : ''}`}>
       <div className="ms-eqg-db" aria-hidden="true">
         {dbTicks.map((db) => <span key={db} style={{ top: `${(yOf(db) / H) * 100}%` }}>{db > 0 ? `+${db}` : db}</span>)}
       </div>
@@ -205,11 +205,12 @@ export function EqGraph(props: {
         onPointerUp={(e) => {
           const t = tap.current
           tap.current = null
-          if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8 && props.onAdd && props.freeHz) {
+          if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8 && props.freeHz) {
             const p = at(e)
             const r = plot.current!.getBoundingClientRect()
             const lineY = r.top + (yOf(curveAt(grid, eqDb, p.hz)) / H) * r.height
-            if (placing || Math.abs(e.clientY - lineY) < 24) props.onAdd({ hz: Math.round(p.hz), db: Math.round(p.db * 2) / 2 })
+            if (props.onAdd && Math.abs(e.clientY - lineY) < 24) props.onAdd({ hz: Math.round(p.hz), db: Math.round(p.db * 2) / 2 })
+            else setSel(null)
           }
           end(e)
         }}
@@ -228,12 +229,13 @@ export function EqGraph(props: {
           }
           e.currentTarget.setPointerCapture(e.pointerId)
           drag.current = 'tone'
+          setSel(null)
           props.onTone?.(at(e).hz)
         }}
         onDoubleClick={(e) => {
           if ((e.target as Element).closest('button')) return
           // §100: on the phone a double tap doesn't add a filter (too easy to hit while scrolling)
-          if (!isAndroid() && !placing) props.onAdd?.({ hz: Math.round(at(e).hz), db: Math.round(at(e).db * 2) / 2 })
+          if (!isAndroid()) props.onAdd?.({ hz: Math.round(at(e).hz), db: Math.round(at(e).db * 2) / 2 })
         }}
       >
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
@@ -286,9 +288,9 @@ export function EqGraph(props: {
             {props.freeHz && !dots ? i + 1 : ''}
           </button>
         ))}
-        {selHandle && props.freeHz && (
+        {nodeRead && (
           <span className={`ms-eqg-dotread${selTopPct < 24 ? ' below' : ''}`} style={{ left: `${selLeftPct}%`, top: `${selTopPct}%` }}>
-            <b>{hzLabel(selHandle.hz)}</b> {signed(selHandle.db)}{selHandle.q !== undefined && ` · Q ${selHandle.q.toFixed(2)}`}
+            <b>{hzLabel(nodeRead.hz)}</b> {signed(nodeRead.db)}{nodeRead.q !== undefined && ` · Q ${nodeRead.q.toFixed(2)}`}
           </span>
         )}
         <div className="ms-eqg-badges">
@@ -307,7 +309,7 @@ export function EqGraph(props: {
             ±{dbRange} dB
           </button>
         </div>
-        {readHz !== null && readDb !== null && (
+        {!nodeRead && readHz !== null && readDb !== null && (
           <span className="ms-eqg-read" style={{ left: `${Math.max(10, Math.min(90, xOf(readHz) / 10))}%` }}>
             <b>{hzLabel(readHz)}</b> {signed(readDb)}
           </span>
@@ -339,7 +341,6 @@ export function EqGraph(props: {
               Small nodes
             </button>
           )}
-          {props.freeHz && props.onAdd && <button type="button" className={`act add${placing ? ' on' : ''}`} aria-pressed={placing} title="Tap anywhere on the graph to add a filter" onClick={() => setAdding(!adding)}>+ Node</button>}
         </div>
       )}
     </div>
@@ -726,7 +727,7 @@ export function FilterCards(props: {
 }) {
   const { filters, onChange } = props
   const [typeMenu, setTypeMenu] = useState<{ i: number; x: number; y: number } | null>(null)
-  const activeIdx = props.selected !== undefined && props.selected !== null && filters[props.selected] ? props.selected : filters.length ? 0 : null
+  const activeIdx = props.selected !== undefined && props.selected !== null && filters[props.selected] ? props.selected : null
   // the card whose detailed sliders are open (its tune button), one at a time
   const [openIdx, setOpenIdx] = useState<number | null>(null)
   const set = (i: number, patch: Partial<Biquad>) => onChange(filters.map((f, k) => (k === i ? tidyFilter({ ...f, ...patch }) : f)))
@@ -749,7 +750,7 @@ export function FilterCards(props: {
     const next = filters.filter((_, k) => k !== i)
     onChange(next)
     setOpenIdx((o) => (o === null || o < i ? o : o === i ? null : o - 1))
-    if (props.selected === i) props.onSelect?.(next.length ? Math.min(i, next.length - 1) : null)
+    props.onSelect?.(null)
   }
   return (
     <section className="ms-eqcards-wrap">

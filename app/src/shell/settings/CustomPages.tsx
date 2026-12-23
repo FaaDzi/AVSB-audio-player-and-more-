@@ -442,7 +442,7 @@ export function Equalizer() {
     else onEqTweaked({ filters: peq.map((f, k) => (k === i ? tidyFilter({ ...f, fc: to.hz ?? f.fc, gain: to.db ?? f.gain }) : f)) })
   }
 
-  const [selFilter, setSelFilter] = useState<number | null>(0)
+  const [selFilter, setSelFilter] = useState<number | null>(null)
   const [graphFolded, setGraphFolded] = useState(false)
   const [fitAllBands, setFitAllBands] = useState(false)
   // scrollable bands: which edges have more faders past them (the fade + arrow hint)
@@ -736,7 +736,7 @@ export function Equalizer() {
                   onEqTweaked({ filters: [...peq, tidyFilter({ kind: 'peak', fc: at.hz, gain: at.db, q: 1.4 })] })
                   setSelFilter(idx)
                 } : undefined}
-                onRemove={mode === 'advanced+' ? (i) => onEqTweaked({ filters: peq.filter((_, n) => n !== i) }) : undefined}
+                onRemove={mode === 'advanced+' ? (i) => { onEqTweaked({ filters: peq.filter((_, n) => n !== i) }); setSelFilter(null) } : undefined}
                 toneHz={toneUi.playing ? toneUi.hz : null}
                 onTone={(hz) => setToneUi((s) => ({ ...s, hz: Math.round(hz), sweeping: false }))}
               />

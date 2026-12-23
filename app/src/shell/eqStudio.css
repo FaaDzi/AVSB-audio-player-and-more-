@@ -550,7 +550,7 @@
   font-size: 12.5px;
   color: var(--text-dim);
 }
-/* the line names fade as the graph shrinks on scroll; the two actions stay (they vanished mid-edit) */
+/* the line names fade as the graph shrinks on scroll; Small nodes stays (it vanished mid-edit) */
 .ms-eqg-legend button:not(.act) {
   opacity: var(--eqg-fade, 1);
 }
@@ -563,7 +563,7 @@
   vertical-align: middle;
   border-top: 3px solid var(--text-dim);
 }
-/* each name shows or hides its line; "+ Node" switches tap-anywhere on */
+/* each name shows or hides its line */
 .ms-eqg-legend button {
   min-height: 32px;
   padding: 0;
@@ -585,18 +585,12 @@
 .ms-eqg-legend button:not(.act) + .act {
   margin-left: auto;
 }
-.ms-eqg-legend .dots + .add {
-  margin-left: -8px;
-}
 .ms-eqg-legend .act::before {
   display: none;
 }
 .ms-eqg-legend .act.on {
   background: var(--accent);
   color: var(--on-accent);
-}
-.ms-eqg.placing .ms-eqg-plot {
-  cursor: crosshair;
 }
 .ms-eqg-legend .target::before {
   border-top: 3px dashed #e09f24;
