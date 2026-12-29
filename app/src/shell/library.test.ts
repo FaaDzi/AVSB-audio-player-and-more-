@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { METADATA_FILTERS, NO_FILTERS, SORTS, cachedSavedCover, coverUrl, deleteMemoryCover, deletePlaylist, filterTracks, folderName, folderPath, genreBadge, groupAlbums, groupArtists, groupFolders, initial, isPlaylistSaved, moveItem, overlayTrack, playlistCount, playlistNamesForTrack, qualityLabel, recentTracks, registerCoverLoader, removeFromPlaylist, setMemoryCover, sortByFileName, sortIcon, sortTracks, splitArtists, versionKey, withArrivalOrder, mergeTwins, withArtistFromTitle, type LibraryData, type Track } from './library'
+import { METADATA_FILTERS, NO_FILTERS, SORTS, cachedSavedCover, coverUrl, deleteMemoryCover, deletePlaylist, filterTracks, folderName, folderPath, genreBadge, groupAlbums, groupArtists, groupFolders, initial, isPlaylistSaved, moveItem, overlayTrack, playlistCount, playlistNamesForTrack, qualityLabel, recentTracks, registerCoverLoader, removeFromPlaylist, setMemoryCover, sortIcon, sortTracks, splitArtists, versionKey, withArrivalOrder, mergeTwins, withArtistFromTitle, type LibraryData, type Track } from './library'
 
 const base: Track = {
   id: 'a', path: 'a.flac', folder: '.', title: 'A', artist: 'X', albumArtist: 'X', album: 'Alb', track: 1, trackTotal: 2, disc: 1,
@@ -90,9 +90,13 @@ describe('grouping', () => {
     expect(folderName('D:/Music/Other')).toBe('Other')
   })
 
-  it('a folder lists by file name, ignoring the folder and comparing numbers as numbers', () => {
-    const list = [t({ id: '30', path: 'Other/30 Hours.flac' }), t({ id: '4', path: '4 Your Eyez Only.flac' }), t({ id: 'b', path: 'bad guy.flac' })]
-    expect(sortByFileName(list).map((x) => x.id)).toEqual(['4', '30', 'b'])
+  it('a folder by name goes symbols, numbers, A-Z, then other languages; by latest, the newest first (§140)', () => {
+    const names = ['Moonlight', '東京', '(www)', '30 Hours', 'bad guy', '한국', '4 Your Eyez Only', '#1', 'Zebra', 'あい', 'Яндекс']
+    const list = names.map((title, added) => t({ id: title, title, added }))
+    const byName = sortTracks(list, 'a-z').map((x) => x.id)
+    expect(byName.slice(0, 7)).toEqual(['(www)', '#1', '4 Your Eyez Only', '30 Hours', 'bad guy', 'Moonlight', 'Zebra'])
+    expect(byName.slice(7).sort()).toEqual(['東京', '한국', 'あい', 'Яндекс'].sort())
+    expect(sortTracks(list, 'latest')[0].id).toBe('Яндекс')
   })
 
   it('moves an item without touching the original', () => {

@@ -88,7 +88,7 @@ const MediaPlayback = registerPlugin<{
 /** §90 B: Import song art / Sync lyrics in the background with a progress notification (BulkWorkPlugin.java). */
 const BulkWork = registerPlugin<{
   show(o: { title: string; text: string; done: number; total: number }): Promise<void>
-  finish(o: { text: string }): Promise<void>
+  finish(o: { title: string; text: string; more: boolean }): Promise<void>
   sleep(o: { ms: number }): Promise<void>
   checkPermissions(): Promise<{ notifications: string }>
   requestPermissions(): Promise<{ notifications: string }>
@@ -113,12 +113,16 @@ export function waitMs(ms: number): Promise<void> {
   return isAndroid() ? BulkWork.sleep({ ms }).catch(plain) : plain()
 }
 
+/** Jobs with the notification up: its service stops with the last one (§140). */
+const bulkRunning = new Set<string>()
 /** The background job's notification (Android): started on the first call, updated after. */
 export function showBulkProgress(title: string, text: string, done: number, total: number) {
+  bulkRunning.add(title)
   if (isAndroid()) void BulkWork.show({ title, text, done, total }).catch(() => {})
 }
-export function finishBulkProgress(summary: string) {
-  if (isAndroid()) void BulkWork.finish({ text: summary }).catch(() => {})
+export function finishBulkProgress(title: string, summary: string) {
+  bulkRunning.delete(title)
+  if (isAndroid()) void BulkWork.finish({ title, text: summary, more: bulkRunning.size > 0 }).catch(() => {})
 }
 /** The notification's Stop button. */
 export function onBulkStop(cb: () => void) {

@@ -161,7 +161,7 @@ async function run(k: BulkKind, tracks: Track[], step: (t: Track) => Promise<boo
     const { found, done } = status[k]
     set(k, { running: false, current: '', waiting: '' })
     const what = k === 'art' ? 'covers' : 'lyrics'
-    finishBulkProgress(`${stopAsked[k] ? 'Stopped' : 'Done'}: ${found} ${what} found in ${done} songs`)
+    finishBulkProgress(JOB_NAME[k], `${stopAsked[k] ? 'Stopped' : 'Done'}: ${found} ${what} found in ${done} songs`)
     logLine('INFO', 'Details', `${k === 'art' ? 'Import song art' : 'Sync lyrics'}: ${found} found in ${done} songs (${Math.round((Date.now() - startedAt) / 1000)} s)`)
   }
 }

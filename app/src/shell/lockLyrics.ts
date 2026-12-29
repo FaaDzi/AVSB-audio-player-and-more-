@@ -4,12 +4,12 @@
 import { useEffect, useState } from 'react'
 import { livePosition } from './engine'
 import type { Track } from './library'
-import { activeLine, parseLyrics, type LyricLine } from './lyrics'
+import { activeLine, parseLyrics, splitLongLines, type LyricLine } from './lyrics'
 import { savedOnlineLyrics, songLyricsOffset } from './onlineLyrics'
 import { getSetting } from './settings/store'
 import { isAndroid } from '../platform'
 
-const timed = (lines: LyricLine[]) => (lines.some((l) => l.at !== null) ? lines : [])
+const timed = (lines: LyricLine[]) => (lines.some((l) => l.at !== null) ? splitLongLines(lines) : [])
 
 export function useLockScreenLyric(current: Track | null, playing: boolean): string {
   const [lines, setLines] = useState<LyricLine[]>([])

@@ -124,7 +124,7 @@
 /* menus open as bottom sheets on the phone (Mornye's song menu), whatever opened them */
 @media (max-width: 640px), (max-height: 540px) and (pointer: coarse), (orientation: landscape) and (pointer: coarse) and (max-height: 600px) {
   .ms-menu-scrim { background: var(--scrim); }
-  .ms-menu {
+  .ms-menu, .ms-menu.compact {
     left: 0 !important;
     right: 0;
     top: auto !important;
@@ -139,7 +139,8 @@
   }
   .ms-menu::before { content: ''; display: block; width: 32px; height: 4px; margin: 0 auto 12px; border-radius: 2px; background: var(--outline); }
   .ms-exit .ms-menu { animation: ms-sheet-close 150ms var(--ease-in-cubic) forwards; }
-  .ms-menu-item { min-height: 52px; padding-left: 24px; }
+  .ms-menu-item, .ms-menu.compact .ms-menu-item { min-height: 52px; padding-left: 24px; }
+  .ms-menu.compact .ms-menu-item { border-radius: 0; }
 }
 
 /* Local Library → Hidden folders (Android, plan §71 F2): styled like a section heading */
@@ -273,7 +274,17 @@
 
 /* Album, artist, folder and playlist pages on the phone (Mornye's album page): cover centred over the title, the song
    list as two-line rows (title, then artist · format) with no column headings */
-.ms-window.phone .ms-detail { padding: 4px 4px 24px; }
+.ms-window.phone .ms-detail { padding: 20px 4px 24px; }
+/* §140: a page scrolls out softly under the Back bar instead of being cut in a straight line */
+:root:not([data-style='gameshow']) .ms-window.phone .ms-scroll:has(> .ms-detail) .ms-topbar { background: none; }
+:root:not([data-style='gameshow']) .ms-window.phone .ms-scroll:has(> .ms-detail) .ms-topbar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -20px;
+  z-index: -1;
+  background: linear-gradient(var(--page) 30%, transparent);
+  pointer-events: none;
+}
 .ms-window.phone .ms-detail-head { flex-direction: column; align-items: center; gap: 16px; padding: 0 12px; text-align: center; }
 .ms-window.phone .ms-detail-cover, .ms-window.phone .ms-album-cover { width: min(220px, 60vw); height: min(220px, 60vw); }
 .ms-window.phone .ms-detail-info { align-items: center; gap: 16px; width: 100%; }

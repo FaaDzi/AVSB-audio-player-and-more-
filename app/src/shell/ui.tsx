@@ -20,7 +20,8 @@ export function Icon({ name, fill, size }: { name: string; fill?: boolean; size?
   )
 }
 
-export function IconButton({ icon, label, onClick, small, filled, active, className }: {
+/** `done`: what a press shows for a moment, for buttons that do something once rather than switch on or off. */
+export function IconButton({ icon, label, onClick, small, filled, active, className, done }: {
   icon: string
   label: string
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void
@@ -28,18 +29,25 @@ export function IconButton({ icon, label, onClick, small, filled, active, classN
   filled?: boolean
   active?: boolean
   className?: string
+  done?: 'tick' | 'spin'
 }) {
+  const [presses, setPresses] = useState(0)
+  useEffect(() => {
+    if (!presses) return
+    const id = window.setTimeout(() => setPresses(0), 1500)
+    return () => window.clearTimeout(id)
+  }, [presses])
   // shuffle and repeat stay on: a dot under the icon says so, not only its colour (§139 B2)
   const lit = active && /^(shuffle|repeat)/.test(icon)
   return (
     <button
       type="button"
-      className={`ms-iconbtn${lit ? ' lit' : ''}${small ? ' small' : ''}${filled ? ' filled' : ''}${active ? ' active' : ''}${icon === 'favorite' ? ' liked' : ''}${className ? ` ${className}` : ''}`}
+      className={`ms-iconbtn${lit ? ' lit' : ''}${small ? ' small' : ''}${filled ? ' filled' : ''}${active ? ' active' : ''}${icon === 'favorite' ? ' liked' : ''}${done && presses ? ` did-${done}` : ''}${className ? ` ${className}` : ''}`}
       aria-label={label}
       title={label}
-      onClick={onClick}
+      onClick={(e) => { if (done) setPresses((n) => n + 1); onClick?.(e) }}
     >
-      <Icon name={icon} fill={icon === 'favorite' || lit} size={small ? 20 : 22} />
+      <Icon key={presses} name={done === 'tick' && presses ? 'check' : icon} fill={icon === 'favorite' || lit} size={small ? 20 : 22} />
     </button>
   )
 }
@@ -312,6 +320,8 @@ export function PlaceholderCover({ alt = '', className = '', genre, speciality, 
           zIndex: 3,
           display: 'inline-block',
           maxWidth: isHero ? '82%' : '90%',
+          // the tight letters reach past their box, which cut the last one and the tails of p and g (§140)
+          padding: '0.15em 0.08em',
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
@@ -348,8 +358,11 @@ export function Cover({
 }) {
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
+  /** Between tries: no broken-picture sign. */
+  const [broken, setBroken] = useState(false)
   useEffect(() => {
     setAttempt(0)
+    setBroken(false)
     setFailed(false)
   }, [id])
   if (!id || failed || (!id.startsWith('pc_') && missingCovers.has(id))) {
@@ -364,7 +377,10 @@ export function Cover({
       alt={alt}
       loading="lazy"
       decoding="async"
+      style={broken ? { visibility: 'hidden' } : undefined}
+      onLoad={() => setBroken(false)}
       onError={() => {
+        setBroken(true)
         if (attempt < 2) {
           window.setTimeout(() => setAttempt((a) => a + 1), 600 * (attempt + 1))
         } else {

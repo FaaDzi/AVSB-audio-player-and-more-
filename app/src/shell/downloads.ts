@@ -21,6 +21,7 @@ const WAITING_KEY = 'shell.downloads.waiting'
 const readWaiting = (): string[] => { try { return JSON.parse(localStorage.getItem(WAITING_KEY) ?? '[]') as string[] } catch { return [] } }
 const setWaiting = (ids: string[]) => { try { localStorage.setItem(WAITING_KEY, JSON.stringify(ids)) } catch { /* full: asked again on the next like */ } }
 
+const JOB = 'Downloading songs'
 let queue: Job[] = []
 let running = false
 let stopped = false
@@ -86,7 +87,7 @@ async function work() {
     for (;;) {
       const job = queue.find((j) => canStart(j, { offline: offline(), mobile: onMobileData() }))
       if (!job || stopped) break
-      showBulkProgress('Downloading songs', job.track.title, done, done + queue.length)
+      showBulkProgress(JOB, job.track.title, done, done + queue.length)
       try {
         if (!onThisPhone(job.track)) await fetchOne(job.track)
         done++
@@ -104,7 +105,7 @@ async function work() {
     }
   } finally {
     running = false
-    finishBulkProgress(asked > 1 ? `Downloaded ${asked} songs` : '')
+    finishBulkProgress(JOB, asked > 1 ? `Downloaded ${asked} songs` : '')
     if (done) void scan().catch(() => {})
     if (failed.length) say(`Couldn't download ${failed.length === 1 ? 'a song' : `${failed.length} songs`}: ${failed[0]}`)
     else if (asked) say(`Downloaded ${asked === 1 ? 'the song' : `${asked} songs`} to Music/AVSB`)

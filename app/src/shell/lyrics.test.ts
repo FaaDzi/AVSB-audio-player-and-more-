@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeLine, parseLyrics, gapBefore, censorProfanity, uncensorProfanity, maskProfanityWord } from './lyrics'
+import { activeLine, parseLyrics, splitLongLines, gapBefore, censorProfanity, uncensorProfanity, maskProfanityWord } from './lyrics'
 
 describe('singers and word timing', () => {
   it('takes the singer label off the text', () => {
@@ -108,5 +108,35 @@ describe('censor explicit lyrics', () => {
     expect(uncensorProfanity('Bust your a**es')).toBe('Bust your asses')
     expect(uncensorProfanity('What the h*ll')).toBe('What the hell')
     expect(uncensorProfanity('g*ddammit')).toBe('goddammit')
+  })
+})
+
+describe('long lines in the media card (§140)', () => {
+  const at = (sec: number, text: string) => ({ at: sec, text })
+  it('come in parts at a comma, inside the time the line is sung', () => {
+    const long = "Through the 281, yeah, I'm riding, why they on me?"
+    expect(splitLongLines([at(10, long), at(13, 'Next')]).map((l) => l.text)).toEqual(["Through the 281, yeah, I'm riding,", 'why they on me?', 'Next'])
+    const [a, b] = splitLongLines([at(10, long), at(13, 'Next')])
+    expect(a.at).toBe(10)
+    expect(b.at).toBeGreaterThan(11)
+    expect(b.at).toBeLessThan(13)
+    // before a long pause the second part still comes while it's sung
+    expect(splitLongLines([at(10, long), at(60, 'Next')])[1].at).toBeLessThan(20)
+  })
+  it('leaves short, untimed and too quick lines alone', () => {
+    const quick = [at(1, 'a line far too long to fit in one row of the card'), at(2.5, 'Next')]
+    expect(splitLongLines(quick)).toEqual(quick)
+    const plain = [{ at: null, text: 'an untimed line far too long to fit in one row of the card' }, at(5, 'Short')]
+    expect(splitLongLines(plain)).toEqual(plain)
+  })
+  it('counts Japanese signs double and breaks without spaces', () => {
+    const text = 'あ'.repeat(30)
+    const parts = splitLongLines([at(0, text), at(6, 'x')])
+    expect(parts.slice(0, -1).map((l) => l.text.length)).toEqual([15, 15])
+    expect(parts[1].at).toBeCloseTo(3, 5)
+  })
+  it('uses the word times when there are some', () => {
+    const [line] = parseLyrics('[00:01.00]<00:01.00>one two three four five six, <00:05.00>seven eight nine ten eleven<00:08.00>')
+    expect(splitLongLines([line]).map((l) => l.at)).toEqual([1, 5])
   })
 })

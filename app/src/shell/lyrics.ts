@@ -370,6 +370,57 @@ export function activeLine(lines: LyricLine[], position: number): number {
   return found
 }
 
+/** Room a text takes in letters: Chinese, Japanese and Korean signs are twice as wide. */
+const room = (s: string) => [...s].reduce((n, c) => n + (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/.test(c) ? 2 : 1), 0)
+const bare = (s: string) => s.replace(/\s+/g, '').length
+
+function fill(tokens: string[], limit: number): string[] {
+  const parts: string[] = []
+  for (const token of tokens) {
+    const last = parts.length - 1
+    if (last >= 0 && room((parts[last] + token).trimEnd()) <= limit) parts[last] += token
+    else parts.push(token)
+  }
+  return parts
+}
+
+/** §140: Android's media card gives a lyric one short row, so a longer line comes in parts while it's sung. A line sung
+ * too fast for parts of `least` seconds stays whole. */
+export function splitLongLines(lines: LyricLine[], max = 36, least = 0.8): LyricLine[] {
+  return lines.flatMap((line, i) => {
+    const total = room(line.text)
+    if (line.at === null || total <= max) return [line]
+    const at = line.at
+    // no spaces to break at (Japanese, Chinese): between any two signs
+    const tokens = (line.text.match(/\S+\s*/g) ?? []).flatMap((w) => (room(w) > max ? [...w] : [w]))
+    // as few parts as fit; among those, breaks after a comma win, then the most even parts
+    let parts = fill(tokens, max)
+    const commas = (p: string[]) => p.slice(0, -1).filter((x) => /[,.;:!?、。，！？)]\s*$/.test(x)).length
+    for (let limit = max - 1; limit >= total / parts.length; limit--) {
+      const other = fill(tokens, limit)
+      if (other.length > parts.length) break
+      if (commas(other) >= commas(parts)) parts = other
+    }
+    const next = lines.slice(i + 1).find((l) => l.at !== null && l.at > at)?.at ?? Infinity
+    // a long pause after the line isn't singing time
+    const end = Math.min(next, line.words?.at(-1)?.end ?? at + total * 0.2)
+    let before = ''
+    const timed = parts.map((text) => {
+      let start = at + ((end - at) * room(before)) / total
+      if (line.words && before) {
+        let sung = 0
+        for (const w of line.words) {
+          if (sung >= bare(before)) { start = w.at; break }
+          sung += bare(w.text)
+        }
+      }
+      before += text
+      return { at: start, text: text.trim() }
+    })
+    return timed.every((p, n) => (timed[n + 1]?.at ?? end) - p.at >= least) ? timed : [line]
+  })
+}
+
 /** A silence worth showing the three dots for: before line `index`. Mornye's minimum gap wasn't traced, so 5 seconds is my choice. */
 export function gapBefore(lines: LyricLine[], index: number): { start: number; end: number } | null {
   const line = lines[index]

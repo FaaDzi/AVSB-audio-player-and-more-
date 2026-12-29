@@ -3,7 +3,7 @@ import { Chip, Cover, Dialog, Icon, IconButton, Menu, PlayCircle, useLongPress }
 import { useShell } from '../context'
 import {
   FORMATS, METADATA_FILTERS, NO_FILTERS, SORTS, activeFilterCount, filterTracks, folderName, folderPath, groupAlbums, groupArtists, groupFolders, hideFolder, initial,
-  isPcTrack, isPremiumQuality, mergeTwins, onLibrarySearch, playlistCount, qualityLabel, shuffled, sortByFileName, sortIcon, sortTracks, takePendingLibrarySearch, trackCount, useLibrary, visiblePlaylists, type Album, type Filters, type SortMode, type Track,
+  isPcTrack, isPremiumQuality, mergeTwins, onLibrarySearch, playlistCount, qualityLabel, shuffled, sortIcon, sortTracks, takePendingLibrarySearch, trackCount, useLibrary, visiblePlaylists, type Album, type Filters, type SortMode, type Track,
 } from '../library'
 import { TrackTable } from './TrackTable'
 import { sharePlaylist } from './playlistCover'
@@ -13,7 +13,7 @@ import { matchEntries, parsePlaylist, type Entry } from '../playlistImport'
 import { isPcPlaylist } from '../library'
 import { SearchResults } from './SearchResults'
 import { useLeaving } from '../motion'
-import { useArtistSeparators, useArtistsByAlbumArtist } from '../settings/store'
+import { getSetting, setSetting, useArtistSeparators, useArtistsByAlbumArtist, useSettings } from '../settings/store'
 import { useLibraryStatus } from '../localLibrary'
 
 const TABS = ['songs', 'albums', 'artists', 'playlists', 'folders'] as const
@@ -33,6 +33,13 @@ const AVATAR_SHAPE = scallop(9, 0.1)
 
 export const sortMenuItems = (current: SortMode, choose: (mode: SortMode) => void) =>
   SORTS.map(([id, label]) => ({ label, icon: sortIcon(id), checked: id === current, onSelect: () => choose(id) }))
+
+/** §140: folders list by arrival on this device, or by name (symbols, numbers, A-Z, then other languages). */
+const FOLDER_SORTS: [SortMode, string][] = [['latest', 'Latest added'], ['a-z', 'Name (A-Z)']]
+export function useFolderSort(): SortMode {
+  useSettings()
+  return getSetting('foldersort') === 'a-z' ? 'a-z' : 'latest'
+}
 
 /** Opens a menu along the bottom-left corner of the button pressed. */
 export function below(e: React.MouseEvent<HTMLElement>) {
@@ -270,14 +277,18 @@ export function Tile({ cover, title, sub, tracks, onOpen, onPlay, onMenu }: {
   )
 }
 
-/** Play, shuffle and add to queue for every track given, on a folder's page and in the one-folder view. */
-export function FolderActions({ tracks }: { tracks: Track[] }) {
+/** Play, shuffle and add to queue for every track given; `sortable` adds the order, on a folder's page and in the one-folder view. */
+export function FolderActions({ tracks, sortable }: { tracks: Track[]; sortable?: boolean }) {
+  const sort = useFolderSort()
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const { play, queue, setQueue, showToast } = useShell()
   return (
     <div className="ms-folder-actions">
       <button type="button" className="ms-btn primary" onClick={() => tracks[0] && play(tracks[0], tracks)}><Icon name="play_arrow" fill size={20} /> Play</button>
-      <IconButton icon="shuffle" label="Shuffle" filled onClick={() => { const s = shuffled(tracks); if (s[0]) play(s[0], s) }} />
-      <IconButton icon="playlist_add" label="Add to queue" filled onClick={() => { setQueue([...queue, ...tracks]); showToast(`Added ${trackCount(tracks.length)} to the queue`) }} />
+      <IconButton icon="shuffle" label="Shuffle" filled done="spin" onClick={() => { const s = shuffled(tracks); if (s[0]) play(s[0], s) }} />
+      <IconButton icon="playlist_add" label="Add to queue" filled done="tick" onClick={() => { setQueue([...queue, ...tracks]); showToast(`Added ${trackCount(tracks.length)} to the queue`) }} />
+      {sortable && <IconButton icon="sort" label={`Sort: ${FOLDER_SORTS.find(([id]) => id === sort)?.[1]}`} filled onClick={(e) => setMenu(below(e))} />}
+      {menu && <Menu compact x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={FOLDER_SORTS.map(([id, label]) => ({ label, icon: sortIcon(id), checked: id === sort, onSelect: () => setSetting('foldersort', id) }))} />}
     </div>
   )
 }
@@ -285,7 +296,8 @@ export function FolderActions({ tracks }: { tracks: Track[] }) {
 function Folders({ folders }: { folders: ReturnType<typeof groupFolders> }) {
   const { play, push, queue, setQueue, showToast } = useShell()
   const [menu, setMenu] = useState<{ x: number; y: number; folder: string; tracks: Track[] } | null>(null)
-  const sorted = useMemo(() => folders.map((f) => ({ ...f, tracks: sortByFileName(f.tracks) })), [folders])
+  const sort = useFolderSort()
+  const sorted = useMemo(() => folders.map((f) => ({ ...f, tracks: sortTracks(f.tracks, sort) })), [folders, sort])
 
   // a library with one folder has nothing to choose between, so its songs show straight away
   if (sorted.length === 1) {
@@ -297,7 +309,7 @@ function Folders({ folders }: { folders: ReturnType<typeof groupFolders> }) {
             <div className="ms-folder-path">{folderPath(only.folder)}</div>
             <div className="ms-folder-path">{trackCount(only.tracks.length)}</div>
           </div>
-          <FolderActions tracks={only.tracks} />
+          <FolderActions tracks={only.tracks} sortable />
         </div>
         <TrackTable tracks={only.tracks} numbers="none" />
       </>

@@ -111,18 +111,18 @@ public class BulkWorkPlugin extends Plugin {
         }
     }
 
-    /** The job ended: the service goes, and a short "Done" note stays until it's tapped or swiped. */
+    /** The job ended: the service goes unless another job still runs (`more`), and a short "Done" note stays until it's tapped or swiped. */
     @PluginMethod
     public void finish(PluginCall call) {
         Context ctx = getContext();
-        cancelled = false;
-        keepPageAwake(false);
-        stopServiceSafely(ctx);
+        if (!Boolean.TRUE.equals(call.getBoolean("more", false))) {
+            cancelled = false;
+            keepPageAwake(false);
+            stopServiceSafely(ctx);
+        }
         String summary = call.getString("text", "");
         if (summary != null && !summary.isEmpty()) {
-            text = summary;
-            done = total;
-            ctx.getSystemService(NotificationManager.class).notify(DONE_ID, build(ctx, false));
+            ctx.getSystemService(NotificationManager.class).notify(DONE_ID, build(ctx, false, call.getString("title", title), summary));
         }
         call.resolve();
     }
@@ -165,6 +165,10 @@ public class BulkWorkPlugin extends Plugin {
     }
 
     static Notification build(Context ctx, boolean working) {
+        return build(ctx, working, title, text);
+    }
+
+    private static Notification build(Context ctx, boolean working, String title, String text) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

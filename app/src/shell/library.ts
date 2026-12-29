@@ -1035,12 +1035,6 @@ export function groupArtists(tracks: Track[], separators: readonly string[] = DE
   return [...groups.values()].sort((a, b) => collator.compare(a.name, b.name))
 }
 
-/** A folder's songs in file-name order, with numbers in a name compared as numbers. */
-export const sortByFileName = (tracks: Track[]): Track[] => {
-  const name = (t: Track) => t.path.split('/').pop() ?? t.path
-  return [...tracks].sort((a, b) => collator.compare(name(a), name(b)))
-}
-
 export function groupFolders(tracks: Track[]): { folder: string; tracks: Track[] }[] {
   const groups = new Map<string, Track[]>()
   for (const t of tracks) {

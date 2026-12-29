@@ -123,9 +123,16 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 }
 .ms-iconbtn.small { width: 32px; height: 32px; }
 .ms-iconbtn:active { border-radius: var(--radius-thumb); }
-.ms-iconbtn:hover { background: rgb(var(--ink) / 0.08); color: var(--text-strong); }
 .ms-iconbtn.filled { background: var(--control); color: var(--text-strong); }
-.ms-iconbtn.filled:hover { background: var(--control-hover); }
+/* only with a mouse: a touch screen keeps the hover colour after a tap, which looked like a button left on (§140) */
+@media (hover: hover) {
+  .ms-iconbtn:hover { background: rgb(var(--ink) / 0.08); color: var(--text-strong); }
+  .ms-iconbtn.filled:hover { background: var(--control-hover); }
+}
+.ms-iconbtn.did-tick .ms-icon { animation: ms-like-pop 250ms ease-out; }
+.ms-iconbtn.did-spin .ms-icon { animation: ms-did-spin 450ms ease-out; }
+@keyframes ms-did-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+:root[data-reduce-motion='on'] .ms-iconbtn:is(.did-tick, .did-spin) .ms-icon { animation: none; }
 .ms-iconbtn.active { color: var(--accent); }
 
 /* player bar */
@@ -181,7 +188,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 .ms-tab-line.toward-left { transition: right 267ms var(--ease-in-out-cubic), left 215ms var(--ease-in-out-cubic); }
 .ms-tabs { position: relative; display: flex; margin-top: 12px; border-bottom: none; }
 .ms-tab { position: relative; height: 48px; padding: 0 16px; display: flex; align-items: center; gap: 8px; color: var(--text); transition: background var(--motion-fast); }
-.ms-tab:hover { background: rgb(var(--ink) / 0.05); }
+@media (hover: hover) { .ms-tab:hover { background: rgb(var(--ink) / 0.05); } }
 .ms-tab-count { color: var(--text-dim); }
 .ms-tab.on { color: var(--accent); background: var(--tab-selected); font-weight: 500; }
 .ms-tab.on .ms-tab-count { color: var(--accent); }
@@ -205,7 +212,7 @@ small, .ms-card-sub, .ms-player-artist, .ms-queue-sub, .ms-sr-text small, .ms-se
 }
 .ms-tool:first-child { border-radius: var(--radius-card) var(--radius-badge) var(--radius-badge) var(--radius-card); }
 .ms-tool:last-child { border-radius: var(--radius-badge) var(--radius-card) var(--radius-card) var(--radius-badge); }
-.ms-tool:hover { background: var(--control-hover); }
+@media (hover: hover) { .ms-tool:hover { background: var(--control-hover); } }
 .ms-tool.icon { width: 48px; padding: 0; justify-content: center; color: var(--text-strong); }
 .ms-tool-icon { position: relative; display: block; }
 .ms-tool-badge { position: absolute; right: -6px; top: -5px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 600; line-height: 14px; text-align: center; }

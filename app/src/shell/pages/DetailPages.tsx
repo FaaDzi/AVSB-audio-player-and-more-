@@ -3,12 +3,12 @@ import { useMemo, useState } from 'react'
 import { Cover, Icon, IconButton, Menu, TopBar } from '../ui'
 import { useShell } from '../context'
 import {
-  NO_FILTERS, activeFilterCount, filterTracks, folderPath, groupAlbums, groupArtists, isPcPlaylist, isPcTrack, mergeTwins, isPremiumQuality, shuffled, sortByFileName, sortTracks, trackCount, useLibrary,
+  NO_FILTERS, activeFilterCount, filterTracks, folderPath, groupAlbums, groupArtists, isPcPlaylist, isPcTrack, mergeTwins, isPremiumQuality, shuffled, sortTracks, trackCount, useLibrary,
   type Filters, type SortMode, type Track,
 } from '../library'
 import { missingTrack } from '../playlistSync'
 import { TrackTable } from './TrackTable'
-import { FilterDialog, FolderActions, Tile, below, sortMenuItems } from './LibraryPage'
+import { FilterDialog, FolderActions, Tile, below, sortMenuItems, useFolderSort } from './LibraryPage'
 import { useCoverStyle } from '../cover'
 import { usePhone } from '../PhoneNav'
 import { useListening } from '../stats'
@@ -218,6 +218,7 @@ export function PlaylistPage({ id, back }: { id: string; back: () => void }) {
                 icon="shuffle"
                 label="Shuffle"
                 filled
+                done="spin"
                 onClick={() => {
                   const s = shuffled(visibleTracks)
                   if (s[0]) play(s[0], s)
@@ -347,8 +348,8 @@ export function AlbumPage({ albumKey, back }: { albumKey: string; back: () => vo
             </div>
             <div className="ms-album-actions">
               <button type="button" className="ms-btn accent" onClick={() => play(album.tracks[0], album.tracks)}><Icon name="play_arrow" fill size={20} /> Play</button>
-              <IconButton icon="shuffle" label="Shuffle" filled onClick={() => { const s = shuffled(album.tracks); play(s[0], s) }} />
-              <IconButton icon="playlist_add" label="Add to queue" filled onClick={() => { setQueue([...queue, ...album.tracks.filter((t) => !queue.some((q) => q.id === t.id))]); showToast(`Added ${trackCount(album.tracks.length)} to the queue`) }} />
+              <IconButton icon="shuffle" label="Shuffle" filled done="spin" onClick={() => { const s = shuffled(album.tracks); play(s[0], s) }} />
+              <IconButton icon="playlist_add" label="Add to queue" filled done="tick" onClick={() => { setQueue([...queue, ...album.tracks.filter((t) => !queue.some((q) => q.id === t.id))]); showToast(`Added ${trackCount(album.tracks.length)} to the queue`) }} />
             </div>
           </div>
         </header>
@@ -416,7 +417,8 @@ export function ArtistPage({ name, back }: { name: string; back: () => void }) {
 
 export function FolderPage({ folder, back }: { folder: string; back: () => void }) {
   const libraryTracks = useLibrary()
-  const tracks = useMemo(() => sortByFileName(libraryTracks.filter((t) => t.folder === folder)), [libraryTracks, folder])
+  const sort = useFolderSort()
+  const tracks = useMemo(() => sortTracks(libraryTracks.filter((t) => t.folder === folder), sort), [libraryTracks, folder, sort])
   const coverStyle = useCoverStyle(tracks.find((t) => t.cover)?.cover)
   if (!tracks.length) return <div className="ms-empty"><p>This folder is no longer in the library.</p></div>
   return (
@@ -427,7 +429,7 @@ export function FolderPage({ folder, back }: { folder: string; back: () => void 
           cover={tracks.find((t) => t.cover)?.cover ?? ''}
           title={folderPath(folder)}
           sub={trackCount(tracks.length)}
-          actions={<FolderActions tracks={tracks} />}
+          actions={<FolderActions tracks={tracks} sortable />}
           genre={tracks[0]?.genre}
           speciality={tracks[0]?.category}
         />
