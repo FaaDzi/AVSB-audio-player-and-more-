@@ -35,10 +35,10 @@ export const sortMenuItems = (current: SortMode, choose: (mode: SortMode) => voi
   SORTS.map(([id, label]) => ({ label, icon: sortIcon(id), checked: id === current, onSelect: () => choose(id) }))
 
 /** §140: folders list by arrival on this device, or by name (symbols, numbers, A-Z, then other languages). */
-const FOLDER_SORTS: [SortMode, string][] = [['latest', 'Latest added'], ['a-z', 'Name (A-Z)']]
+const FOLDER_SORTS: [SortMode, string][] = [['latest', 'Latest added'], ['oldest', 'Oldest added'], ['a-z', 'Name (A-Z)']]
 export function useFolderSort(): SortMode {
   useSettings()
-  return getSetting('foldersort') === 'a-z' ? 'a-z' : 'latest'
+  return FOLDER_SORTS.find(([id]) => id === getSetting('foldersort'))?.[0] ?? 'latest'
 }
 
 /** Opens a menu along the bottom-left corner of the button pressed. */

@@ -1,8 +1,13 @@
 import { isAdaptiveLowDataActive, noteLinkCheck } from '../engine'
-import { useEffect, useState } from 'react'
-import { Icon } from '../ui'
+import { useEffect, useRef, useState } from 'react'
+import { Dialog, Icon, IconButton } from '../ui'
+import { Slider } from '../PlayerBar'
+import { cacheRange } from '../downloads'
+import { downloadPairs } from '../downloadPairs'
+import { isPcTrack, sizeLabel, useLibrary, type Track } from '../library'
+import { useDeleteSong } from '../pages/TrackMenu'
 import { useShell } from '../context'
-import { isOnline, onMobileData, phoneLink, type PhoneLinkStatus } from '../linkClient'
+import { isOnline, onMobileData, phoneLink, type PhoneLinkStatus, type SongCache } from '../linkClient'
 import { host } from '../host'
 import { getSetting, setSetting, useSettings } from './store'
 
@@ -13,20 +18,87 @@ interface SpeedResult {
   path: string
 }
 
-/** §88 C: the song cache on the phone, with Clear; a row of Storage & Cache (§97: it used to sit under Test Connection). */
-export function SongCacheRow() {
-  const [info, setInfo] = useState<{ bytes: number; songs: number } | null>(null)
+const gb = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} GB`
+
+/** §88 C / §141: the PC's songs on this phone. A list to look through and delete from, and how much the streamed ones may take. */
+export function SongCacheRows() {
+  const tracks = useLibrary()
+  const deleteSong = useDeleteSong()
+  const [info, setInfo] = useState<SongCache | null>(null)
+  const [open, setOpen] = useState(false)
+  const [sure, setSure] = useState(false)
+  const [picked, setPicked] = useState<number | null>(null)
+  const pickedNow = useRef<number | null>(null)
   const refresh = () => { void phoneLink?.songCache?.().then(setInfo).catch(() => {}) }
   useEffect(refresh, [])
-  return (
-    <div className="ms-set-row">
-      <Icon name="sd_storage" />
-      <span className="grow ms-set-text">
-        Songs from the PC<small>Streamed songs kept on this phone, oldest out first</small>
-        <small>{info ? `${info.songs} songs · ${Math.round(info.bytes / 1048576)} MB of 1 GB` : '…'}</small>
-      </span>
-      <button type="button" className="ms-btn text" disabled={!info?.songs} onClick={() => { void phoneLink?.clearSongCache?.().then(refresh) }}>Clear</button>
+
+  const copies = new Set(Object.values(downloadPairs()))
+  const downloads = tracks.filter((t) => copies.has(t.id))
+  const streamed = info?.items ?? []
+  // a streamed song may also be on the phone: the list then shows the phone's copy, with the PC's id in pcTwin
+  const byPcId = new Map(tracks.flatMap((t) => (isPcTrack(t) ? [[t.path.slice(3), t]] : t.pcTwin ? [[t.pcTwin.replace(/^pc_/, ''), t]] : []) as [string, Track][]))
+  const { max, step } = cacheRange(info?.free ?? 0, info?.bytes ?? 0)
+  const limit = Math.min(max, picked ?? (info ? info.limit / 1024 ** 3 : 1))
+  const commit = () => {
+    const now = pickedNow.current
+    if (now === null) return
+    pickedNow.current = null
+    void phoneLink?.setSongCacheLimit?.({ bytes: now * 1024 ** 3 }).then(refresh).catch(() => {})
+  }
+  const row = (key: string, title: string, sub: (string | undefined)[], onDelete: () => void) => (
+    <div className="ms-list-row" key={key}>
+      <span className="grow">{title}<small>{sub.filter(Boolean).join(' · ')}</small></span>
+      <IconButton icon="delete" label={`Delete ${title}`} onClick={onDelete} />
     </div>
+  )
+  const count = downloads.length + streamed.length
+  return (
+    <>
+      <button type="button" className="ms-set-row clickable" onClick={() => { refresh(); setOpen(true) }}>
+        <Icon name="sd_storage" />
+        <span className="grow ms-set-text">
+          Songs from the PC<small>Downloaded, or kept after streaming</small>
+          <small>{info ? `${count} ${count === 1 ? 'song' : 'songs'} · ${sizeLabel(info.bytes + downloads.reduce((n, t) => n + t.size, 0))}` : '…'}</small>
+        </span>
+        <Icon name="chevron_right" size={20} />
+      </button>
+      {info && (
+        <div className="ms-set-row column tone">
+          <div className="ms-set-line">
+            <Icon name="tune" />
+            <span className="grow ms-set-text">
+              Space for streamed songs<small>{sizeLabel(info.bytes)} used, oldest out first</small>
+              <small>This phone: {sizeLabel(info.free)} free of {sizeLabel(info.total)}. 1.5 GB always stays free</small>
+            </span>
+            <span className="ms-value">{max ? gb(limit) : 'Phone full'}</span>
+          </div>
+          {max > step && (
+            <div onPointerUp={commit} onPointerCancel={commit} onKeyUp={commit}>
+              <Slider thick label="Space for streamed songs in GB" min={step} max={max} step={step} value={limit} onChange={(v) => { pickedNow.current = v; setPicked(v) }} />
+            </div>
+          )}
+        </div>
+      )}
+      {open && (
+        <Dialog
+          title="Songs from the PC"
+          onClose={() => { setOpen(false); setSure(false) }}
+          footer={streamed.length > 0 && (sure
+            ? <><button type="button" className="ms-btn text" onClick={() => setSure(false)}>Cancel</button><button type="button" className="ms-btn danger" onClick={() => { setSure(false); void phoneLink?.clearSongCache?.().then(refresh) }}>Clear {streamed.length}</button></>
+            : <button type="button" className="ms-btn text" onClick={() => setSure(true)}>Clear streamed songs</button>)}
+        >
+          {!count && <p className="ms-settings-none">No songs from the PC on this phone.</p>}
+          {downloads.length > 0 && <h3 className="ms-dl-head">Downloaded</h3>}
+          {downloads.map((t) => row(t.id, t.title, [t.artist, t.format.toUpperCase(), sizeLabel(t.size)], () => { void deleteSong(t).then(refresh) }))}
+          {streamed.length > 0 && <h3 className="ms-dl-head">Kept from streaming</h3>}
+          {streamed.map((s) => {
+            const t = byPcId.get(s.id)
+            return row(`${s.id}${s.lowData}`, t?.title ?? 'A song no longer in the library', [t?.artist, s.lowData ? 'Low Data' : t?.format.toUpperCase(), sizeLabel(s.bytes)],
+              () => { void phoneLink?.dropCachedSong?.({ id: s.id, lowData: s.lowData }).then(refresh) })
+          })}
+        </Dialog>
+      )}
+    </>
   )
 }
 

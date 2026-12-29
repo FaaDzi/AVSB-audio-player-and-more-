@@ -87,8 +87,8 @@ const MediaPlayback = registerPlugin<{
 
 /** §90 B: Import song art / Sync lyrics in the background with a progress notification (BulkWorkPlugin.java). */
 const BulkWork = registerPlugin<{
-  show(o: { title: string; text: string; done: number; total: number }): Promise<void>
-  finish(o: { title: string; text: string; more: boolean }): Promise<void>
+  show(o: { title: string; text: string; done: number; total: number; part: number }): Promise<void>
+  finish(o: { job: string; title: string; text: string; more: boolean }): Promise<void>
   sleep(o: { ms: number }): Promise<void>
   checkPermissions(): Promise<{ notifications: string }>
   requestPermissions(): Promise<{ notifications: string }>
@@ -115,14 +115,15 @@ export function waitMs(ms: number): Promise<void> {
 
 /** Jobs with the notification up: its service stops with the last one (§140). */
 const bulkRunning = new Set<string>()
-/** The background job's notification (Android): started on the first call, updated after. */
-export function showBulkProgress(title: string, text: string, done: number, total: number) {
+/** The background job's notification (Android): started on the first call, updated after. `part`: how far the current one is, 0-1. */
+export function showBulkProgress(title: string, text: string, done: number, total: number, part = 0) {
   bulkRunning.add(title)
-  if (isAndroid()) void BulkWork.show({ title, text, done, total }).catch(() => {})
+  if (isAndroid()) void BulkWork.show({ title, text, done, total, part }).catch(() => {})
 }
-export function finishBulkProgress(title: string, summary: string) {
+/** `heading`: the note's title when it isn't the job's own name. */
+export function finishBulkProgress(title: string, summary: string, heading = title) {
   bulkRunning.delete(title)
-  if (isAndroid()) void BulkWork.finish({ title, text: summary, more: bulkRunning.size > 0 }).catch(() => {})
+  if (isAndroid()) void BulkWork.finish({ job: title, title: heading, text: summary, more: bulkRunning.size > 0 }).catch(() => {})
 }
 /** The notification's Stop button. */
 export function onBulkStop(cb: () => void) {

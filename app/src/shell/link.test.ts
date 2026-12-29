@@ -267,6 +267,13 @@ describe('link over iroh (loopback, no relay)', { timeout: 30_000 }, () => {
       expect(opusRes.headers.get('content-type')).toContain('audio/ogg')
       const opusBytes = Buffer.from(await opusRes.arrayBuffer())
       expect(opusBytes.subarray(0, 4).toString('ascii')).toBe('OggS')
+      // §141: a Small download over iroh is the whole song at once, not slowed to playing speed
+      const t0 = Date.now()
+      const small = await ask(c1, { op: 'song', id: 'bbbbbbbbbbbb', lowData: true, raw: true })
+      expect(small.head).toMatchObject({ ok: true, type: 'audio/ogg' })
+      expect(small.body.subarray(0, 4).toString('ascii')).toBe('OggS')
+      expect(small.body[small.body.lastIndexOf('OggS') + 5] & 4).toBe(4) // the end mark the phone looks for
+      expect(Date.now() - t0).toBeLessThan(5000)
     }
     const lib = await ask(c1, { op: 'library' })
     const list = JSON.parse(lib.body.toString('utf8'))

@@ -5024,7 +5024,7 @@ var startAt = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 && n < 24 * 3600 ? n : 0;
 };
-function openLiveOpusEncoder(file, ffmpegBin, activeProcs, startSec = 0) {
+function openLiveOpusEncoder(file, ffmpegBin, activeProcs, startSec = 0, keepTags = false) {
   let proc;
   try {
     proc = spawn(ffmpegBin, [
@@ -5035,8 +5035,8 @@ function openLiveOpusEncoder(file, ffmpegBin, activeProcs, startSec = 0) {
       "-i",
       file,
       "-vn",
-      "-map_metadata",
-      "-1",
+      // §141: a download is a file of its own, so other players get its title and artist too
+      ...keepTags ? [] : ["-map_metadata", "-1"],
       "-c:a",
       "libopus",
       "-b:a",
@@ -5326,8 +5326,8 @@ function createLink(opts) {
     }
     lowDataRamCache.set(trackId, { buffer: Buffer.concat(cacheChunks, cacheBytes), type: "audio/ogg" });
   }
-  async function streamLowDataIroh(bi, trackId, file, startSec = 0) {
-    const enc = openLiveOpusEncoder(file, ffmpegBin, activeProcs, startSec);
+  async function streamLowDataIroh(bi, trackId, file, startSec = 0, download = false) {
+    const enc = openLiveOpusEncoder(file, ffmpegBin, activeProcs, startSec, download);
     if (!enc) return false;
     const t0 = Date.now();
     const first = await enc.waitFirst();
@@ -5339,7 +5339,7 @@ function createLink(opts) {
     let sent = 0;
     const sendTimed = async (c) => {
       const ahead = sent - (6 * LOW_BPS + 1.5 * LOW_BPS * (Date.now() - t0) / 1e3);
-      if (ahead > 0) await new Promise((r) => setTimeout(r, ahead / (1.5 * LOW_BPS) * 1e3));
+      if (ahead > 0 && !download) await new Promise((r) => setTimeout(r, ahead / (1.5 * LOW_BPS) * 1e3));
       await send(bi, c);
       if (sent < 262144 && sent + c.length >= 262144) log(`low data ${trackId}: 256 KB sent after ${Date.now() - t0} ms`);
       sent += c.length;
@@ -5347,7 +5347,7 @@ function createLink(opts) {
     await send(bi, header({ ok: true, type: "audio/ogg", from: 0, streaming: true, lowData: true, transcoded: true }));
     const cacheChunks = [];
     let cacheBytes = 0;
-    let keepCaching = true;
+    let keepCaching = !download;
     const collect = (c) => {
       if (!keepCaching) return;
       if (cacheBytes + c.length > MAX_LOWDATA_CACHE_BYTES) {
@@ -5447,15 +5447,15 @@ function createLink(opts) {
     res.on("close", () => rs.destroy());
     rs.pipe(res);
   }
-  async function streamLowDataHttp(req, res, trackId, file, startSec = 0) {
-    const cached = startSec > 0 ? null : lowDataRamCache.get(trackId);
+  async function streamLowDataHttp(req, res, trackId, file, startSec = 0, download = false) {
+    const cached = startSec > 0 || download ? null : lowDataRamCache.get(trackId);
     if (cached) {
       lowDataRamCache.delete(trackId);
       lowDataRamCache.set(trackId, cached);
       sendBufferHttp(req, res, cached.buffer, cached.type, { "X-AVSB-Transcoded": "1" });
       return;
     }
-    const enc = openLiveOpusEncoder(file, ffmpegBin, activeProcs, startSec);
+    const enc = openLiveOpusEncoder(file, ffmpegBin, activeProcs, startSec, download);
     if (!enc) {
       sendFileHttp(req, res, file, typeOf(file));
       return;
@@ -5480,7 +5480,7 @@ function createLink(opts) {
     });
     const cacheChunks = [];
     let cacheBytes = 0;
-    let keepCaching = true;
+    let keepCaching = !download;
     const writeChunk = async (buf) => {
       if (clientClosed) return false;
       if (keepCaching) {
@@ -5611,7 +5611,7 @@ function createLink(opts) {
         return;
       }
       if (url.searchParams.get("lowdata") === "1") {
-        await streamLowDataHttp(req, res, t.id, file, startAt(url.searchParams.get("t")));
+        await streamLowDataHttp(req, res, t.id, file, startAt(url.searchParams.get("t")), url.searchParams.get("raw") === "1");
         return;
       }
       if (url.searchParams.get("raw") !== "1" && path.extname(file).toLowerCase() === ".wav") {
@@ -5811,14 +5811,14 @@ function createLink(opts) {
       if (!file || !fs.existsSync(file)) return send(bi, header({ ok: false, error: "not found" }));
       if (req.lowData) {
         const startSec = startAt(req.startSec);
-        const cached = startSec > 0 ? null : lowDataRamCache.get(t.id);
+        const cached = startSec > 0 || req.raw ? null : lowDataRamCache.get(t.id);
         log(`low data ${t.id}: asked (from ${req.from ?? 0}, ${cached ? "cached" : "encode"}${startSec ? ` at ${startSec} s` : ""})`);
         if (cached) {
           lowDataRamCache.delete(t.id);
           lowDataRamCache.set(t.id, cached);
           return sendBuffer(bi, cached.buffer, req.from, cached.type);
         }
-        if ((req.from ?? 0) === 0 && await streamLowDataIroh(bi, t.id, file, startSec)) {
+        if ((req.from ?? 0) === 0 && await streamLowDataIroh(bi, t.id, file, startSec, Boolean(req.raw))) {
           return;
         }
         if ((req.from ?? 0) > 0) return send(bi, header({ ok: false, error: "low data resumes from the start" }));

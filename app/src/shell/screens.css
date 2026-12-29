@@ -1200,3 +1200,12 @@ kbd { flex: none; font: 400 15px var(--font-ui); color: var(--text-dim); white-s
 .ms-update-pop { position: fixed; z-index: 60; top: calc(var(--sat, 0px) + 12px); left: 16px; right: 16px; max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px 8px 16px; border-radius: var(--radius-cover); background: var(--chrome); color: var(--text); border: 1px solid rgb(var(--ink) / 0.1); box-shadow: 0 10px 28px rgb(0 0 0 / 0.35); font-size: 14px; animation: ms-update-drop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
 .ms-update-pop > .ms-icon, .ms-update-pop > span:first-child { color: var(--accent); }
 @keyframes ms-update-drop { from { transform: translateY(-140%); opacity: 0; } }
+
+/* §141: Original / Small when downloading, and the groups of the Songs from the PC list */
+.ms-dl-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ms-dl-cards button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 168px; padding: 16px 10px; border-radius: var(--radius-cover); background: var(--control); color: var(--text); text-align: center; }
+.ms-dl-cards button:active { background: var(--accent-container); color: var(--on-accent-container); }
+.ms-dl-cards b { font-size: 18px; }
+.ms-dl-cards span { font-size: 14px; color: var(--text-dim); }
+.ms-dl-cards strong { font-size: 22px; font-weight: 600; color: var(--accent); }
+.ms-dl-head { margin: 12px 0 2px; font-size: 14px; font-weight: 600; color: var(--accent); }

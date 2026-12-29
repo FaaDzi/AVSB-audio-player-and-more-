@@ -576,6 +576,12 @@ export function useLibrary(explicitTracks?: Track[]): Track[] & LibraryData & { 
   }, [tracks, playlists, hiddenFolders])
 }
 
+/** 4.2 MB, 27 MB, 3.1 GB. */
+export function sizeLabel(bytes: number): string {
+  const mb = bytes / 1024 ** 2
+  return mb >= 1000 ? `${(mb / 1024).toFixed(1)} GB` : `${mb.toFixed(mb < 10 ? 1 : 0)} MB`
+}
+
 export const SORTS = [
   ['latest', 'Latest'],
   ['oldest', 'Oldest'],

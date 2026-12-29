@@ -39,6 +39,7 @@ import { localEdit, usePlaylistLink } from './playlistLink'
 import { useEqLink } from './eqLink'
 import { useOutputFollow } from './sound/outputGear'
 import { startDownloads } from './downloads'
+import { DownloadPicker } from './DownloadPicker'
 import { useSystemEq, useSystemEqOwnPlayback } from './sound/systemEq'
 import { musicHeld } from '../audio/duck'
 import { dismissNowPlaying, moveToBackground, onMediaControls, setMediaActive, setNowPlaying as showOnLockScreen } from '../platform'
@@ -649,6 +650,7 @@ export function Shell() {
                 : 'Download opens the zip; unpack it over this folder. Your settings stay (they live in AppData).'}</p>
             </Dialog>
           )}
+          <DownloadPicker />
           {toast && (
             <div className="ms-toast" role="status">
               <span>{typeof toast === 'string' ? toast : toast.message}</span>

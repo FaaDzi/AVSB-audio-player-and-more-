@@ -49,6 +49,9 @@ function pollNetwork() {
   }).catch(() => {})
 }
 
+/** Bytes everywhere. `free` and `total`: this phone's own storage. */
+export interface SongCache { bytes: number; songs: number; limit: number; free: number; total: number; items: { id: string; lowData: boolean; bytes: number }[] }
+
 interface LinkPlugin {
   status: () => Promise<PhoneLinkStatus>
   pair: (o: { link: string }) => Promise<{ ok: boolean; name?: string; error?: string }>
@@ -59,7 +62,8 @@ interface LinkPlugin {
   setName?: (o: { name: string }) => Promise<void>
   prebuffer?: (o: { id: string; lowData?: boolean }) => Promise<void>
   /** §88 C: the songs kept from the PC on this phone's storage. */
-  songCache?: () => Promise<{ bytes: number; songs: number }>
+  songCache?: () => Promise<SongCache>
+  setSongCacheLimit?: (o: { bytes: number }) => Promise<void>
   clearSongCache?: () => Promise<void>
   dropCachedSong?: (o: { id: string; lowData: boolean }) => Promise<void>
   /** §88 B: the phone's own little HTTP server for PC songs (127.0.0.1, secret path). */
@@ -78,9 +82,10 @@ interface LinkPlugin {
   putEq?: (o: { json: string }) => Promise<void>
   /** Sends one of the phone's own songs (its content:// path) to the PC's library. */
   upload?: (o: { uri: string; name: string }) => Promise<{ name: string }>
-  /** §139 A8: saves a PC song's original file in Music/AVSB; answers with the phone library's id for it. */
-  download?: (o: { id: string; name: string }) => Promise<{ id: string }>
-  addListener: (event: 'changed', cb: () => void) => Promise<{ remove: () => Promise<void> }>
+  /** §139 A8: saves a PC song in Music/AVSB (lowData: as 128 kbps Opus); answers with the phone library's id for it. */
+  download?: (o: { id: string; name: string; lowData: boolean }) => Promise<{ id: string }>
+  addListener: ((event: 'changed', cb: () => void) => Promise<{ remove: () => Promise<void> }>)
+    & ((event: 'downloading', cb: (e: { bytes: number }) => void) => Promise<{ remove: () => Promise<void> }>)
 }
 
 export const phoneLink = Capacitor.getPlatform() === 'android' ? registerPlugin<LinkPlugin>('Link') : null

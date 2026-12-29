@@ -40,7 +40,7 @@ import { gearName, isPhoneSpeaker, loadPhoneSpeakers, phoneSpeakerDb, phoneSpeak
 import { phoneLink } from '../linkClient'
 import { deleteSavedLyrics, savedLyricsList } from '../onlineLyrics'
 import { useLibrary } from '../library'
-import { SongCacheRow } from './DataNetworkSection'
+import { SongCacheRows } from './DataNetworkSection'
 import { UpdateDot } from './AppUpdate'
 import { PEQ_MAX_FILTERS, tidyFilter } from '../../eq/peq'
 import { useRefs } from '../tournament/engine'
@@ -1213,7 +1213,7 @@ export function Storage() {
   return (
     <section className="ms-set-section">
       <div className="ms-set-group">
-        {phoneLink && <SongCacheRow />}
+        {phoneLink && <SongCacheRows />}
         <SavedLyricsRow />
       </div>
     </section>

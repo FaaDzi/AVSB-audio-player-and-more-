@@ -1,4 +1,4 @@
-import { downloadable, downloadSongs } from '../downloads'
+import { downloadable, askDownload } from '../downloads'
 import { useMemo, useState } from 'react'
 import { Cover, Icon, IconButton, Menu, TopBar } from '../ui'
 import { useShell } from '../context'
@@ -206,7 +206,7 @@ export function PlaylistPage({ id, back }: { id: string; back: () => void }) {
               {fixed
                 ? <IconButton icon="playlist_add" label={shelf ? 'Save playlist' : 'Save a copy'} filled onClick={save} />
                 : null}
-              {downloadable(tracks).length > 0 && <IconButton icon="download" label="Download" filled onClick={() => downloadSongs(tracks)} />}
+              {downloadable(tracks).length > 0 && <IconButton icon="download" label="Download" filled onClick={() => askDownload(tracks)} />}
               <button
                 type="button"
                 className="ms-btn play"
@@ -336,7 +336,7 @@ export function AlbumPage({ albumKey, back }: { albumKey: string; back: () => vo
 
   return (
     <div className="ms-scroll">
-      <TopBar back={back} actions={downloadable(album.tracks).length > 0 && <IconButton icon="download" label="Download" filled onClick={() => downloadSongs(album.tracks)} />} />
+      <TopBar back={back} actions={downloadable(album.tracks).length > 0 && <IconButton icon="download" label="Download" filled onClick={() => askDownload(album.tracks)} />} />
       <div className="ms-detail">
         <header className="ms-detail-head ms-album-head" style={coverStyle}>
           <Cover id={album.cover} alt={album.name} className="ms-album-cover" genre={album.tracks[0]?.genre} speciality={album.tracks[0]?.category} title={album.name} />

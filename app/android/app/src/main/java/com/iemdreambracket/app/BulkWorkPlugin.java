@@ -42,6 +42,8 @@ public class BulkWorkPlugin extends Plugin {
     static String text = "";
     static int done;
     static int total;
+    /** How far the current item is, 0-1 (a song downloading). */
+    static double part;
     /** Cancel was tapped: the notification and service are gone; late updates from the page are ignored until it finishes. */
     static boolean cancelled;
 
@@ -91,6 +93,7 @@ public class BulkWorkPlugin extends Plugin {
         text = call.getString("text", "");
         done = call.getInt("done", 0);
         total = call.getInt("total", 0);
+        part = call.getDouble("part", 0.0);
         Context ctx = getContext();
         if (cancelled) {
             call.resolve();
@@ -122,7 +125,7 @@ public class BulkWorkPlugin extends Plugin {
         }
         String summary = call.getString("text", "");
         if (summary != null && !summary.isEmpty()) {
-            ctx.getSystemService(NotificationManager.class).notify(DONE_ID, build(ctx, false, call.getString("title", title), summary));
+            ctx.getSystemService(NotificationManager.class).notify(call.getString("job", ""), DONE_ID, build(ctx, false, call.getString("title", title), summary)); // one note per kind of job
         }
         call.resolve();
     }
@@ -184,14 +187,16 @@ public class BulkWorkPlugin extends Plugin {
         Intent open = new Intent(ctx, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         b.setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(PendingIntent.getActivity(ctx, 2, open, PendingIntent.FLAG_IMMUTABLE))
-            .setContentTitle(working && total > 0 ? title + " · " + done + " / " + total : title)
+            .setContentTitle(working && total > 1 ? title + " · " + done + " / " + total : title)
             .setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text))
             .setOnlyAlertOnce(true)
             .setOngoing(working)
             .setAutoCancel(!working)
             .setCategory(Notification.CATEGORY_PROGRESS);
         if (working) {
-            b.setProgress(Math.max(total, 1), Math.min(done, Math.max(total, 1)), total == 0);
+            int max = Math.max(total, 1) * 100;
+            b.setProgress(max, Math.min((int) ((done + part) * 100), max), total == 0);
             Intent stop = new Intent(ACTION_STOP).setPackage(ctx.getPackageName());
             PendingIntent pi = PendingIntent.getBroadcast(ctx, 7, stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", pi).build());

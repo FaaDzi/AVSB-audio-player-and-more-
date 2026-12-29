@@ -265,7 +265,8 @@ export const PAGE_GROUPS: Page[][] = [
     ...(ONPHONE ? [{
       id: 'offline', title: 'Saved & Offline Songs', icon: 'folder', sections: [
         { title: 'PC to Phone Storage', rows: [
-          toggle('autocache', 'Auto-save liked songs from PC', 'Songs you like are downloaded to Music/AVSB on Wi-Fi, in their original quality', 'favorite', false),
+          toggle('autocache', 'Auto-save liked songs from PC', 'Songs you like are downloaded to Music/AVSB on Wi-Fi', 'favorite', false),
+          seg('download_quality', 'Quality of auto-saved songs', [{ label: 'Original', icon: 'high_quality' }, { label: 'Small (128 kbps)', icon: 'data_saver_on' }], 'Original'),
         ] },
         { rows: [], card: { icon: 'info', title: 'Offline PC Streaming', text: 'Download is in a song\'s menu and on albums and playlists. Downloaded songs are saved in Music/AVSB with their cover and lyrics, and play without the PC.' } },
       ],

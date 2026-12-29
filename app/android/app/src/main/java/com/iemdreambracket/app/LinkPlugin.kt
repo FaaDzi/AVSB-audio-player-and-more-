@@ -4,7 +4,6 @@ import android.content.Context
 import android.webkit.MimeTypeMap
 import android.provider.MediaStore
 import android.os.StatFs
-import android.os.Environment
 import android.content.ContentValues
 import android.content.ContentUris
 import android.net.ConnectivityManager
@@ -72,7 +71,7 @@ import javax.crypto.spec.SecretKeySpec
  * - Durable state (`node-key.bin`, `paired-pcs.json`, `library-tracks.json`, `offline/`, `covers/`) lives in
  *   `context.noBackupFilesDir` (NOT `context.cacheDir`) so MIUI Cleaner / Xiaomi Security / Samsung Device Care never
  *   wipe pairing or metadata when clearing cache.
- * - Streamed PC songs are kept in a song cache in `context.cacheDir` (§88 C, 1 GB, oldest out first), so replays,
+ * - Streamed PC songs are kept in a song cache in `context.cacheDir` (§88 C, 1 GB unless changed in Storage, oldest out first), so replays,
  *   Previous, a page restart and seeks don't download them again. Android may clear it; it refills as songs play.
  */
 @CapacitorPlugin(name = "Link")
@@ -85,6 +84,21 @@ class LinkPlugin : Plugin() {
         private val ALPN = "iemdream/1".toByteArray()
         /** §88 C: songs streamed from the PC stay in the app's cache, oldest out first. Android may clear it; nothing breaks. */
         private const val SONG_CACHE_BYTES = 1024L * 1024 * 1024
+        private const val KEY_CACHE_LIMIT = "songCacheLimit"
+        /** §141: the app's songs always leave this much of the phone free (cacheMaxGb in downloads.ts uses the same). */
+        private const val KEEP_FREE = 1536L * 1024 * 1024
+
+        /** The last "OggS" page header in the first `len` bytes of `t` has the end-of-stream flag (ffmpeg writes it only when it finishes). */
+        private fun oggEnded(t: ByteArray, len: Int): Boolean {
+            var i = len - 27
+            while (i >= 0) {
+                if (t[i] == 'O'.code.toByte() && t[i + 1] == 'g'.code.toByte() && t[i + 2] == 'g'.code.toByte() && t[i + 3] == 'S'.code.toByte()) {
+                    return (t[i + 5].toInt() and 0x04) != 0
+                }
+                i--
+            }
+            return false
+        }
         /** At most this many left-behind songs (a skip, a seek) finish downloading into the cache at once. */
         private const val MAX_DETACHED = 2
         private const val CHUNK = 256 * 1024
@@ -206,22 +220,10 @@ class LinkPlugin : Plugin() {
             tailLen = keep + n
         }
 
-        /** The last "OggS" page header in the tail has the end-of-stream flag (ffmpeg writes it only when it finishes). */
-        private fun oggEnded(t: ByteArray): Boolean {
-            var i = tailLen - 27
-            while (i >= 0) {
-                if (t[i] == 'O'.code.toByte() && t[i + 1] == 'g'.code.toByte() && t[i + 2] == 'g'.code.toByte() && t[i + 3] == 'S'.code.toByte()) {
-                    return (t[i + 5].toInt() and 0x04) != 0
-                }
-                i--
-            }
-            return false
-        }
-
         fun finish() {
             val o = out ?: return
             out = null
-            var ok = runCatching { o.close() }.isSuccess && size > 0 && (expected <= 0 || size == expected) && (tail == null || oggEnded(tail))
+            var ok = runCatching { o.close() }.isSuccess && size > 0 && (expected <= 0 || size == expected) && (tail == null || oggEnded(tail, tailLen))
             if (!ok && tail != null) Log.w(TAG, "Low Data copy of $key ended without its end mark: not kept")
             if (ok) ok = runCatching { File(songCacheDir(), "$key.type").writeText(mime) }.isSuccess && part.renameTo(File(songCacheDir(), key))
             if (!ok) part.delete()
@@ -243,14 +245,18 @@ class LinkPlugin : Plugin() {
         return runCatching { CacheWriter(key, mime, expected) }.getOrElse { writing.remove(key); null }
     }
 
-    private fun trimSongCache() {
+    private fun freeBytes() = StatFs(context.cacheDir.path).availableBytes
+
+    /** Oldest out first, down to the owner's limit, or lower when the phone itself is nearly full (`need`: bytes about to be saved). */
+    private fun trimSongCache(need: Long = 0) {
         val all = songCacheDir().listFiles() ?: return
         val stale = System.currentTimeMillis() - 3_600_000L
         all.filter { it.name.endsWith(".part") && it.lastModified() < stale && it.name.removeSuffix(".part") !in writing }.forEach { it.delete() }
         val songs = all.filter { it.isFile && !it.name.endsWith(".type") && !it.name.endsWith(".part") }
         var total = songs.sumOf { it.length() }
+        val limit = minOf(prefs().getLong(KEY_CACHE_LIMIT, SONG_CACHE_BYTES), freeBytes() + total - KEEP_FREE - need)
         for (f in songs.sortedBy { it.lastModified() }) {
-            if (total <= SONG_CACHE_BYTES) break
+            if (total <= limit) break
             total -= f.length()
             f.delete()
             File(songCacheDir(), "${f.name}.type").delete()
@@ -1572,8 +1578,8 @@ class LinkPlugin : Plugin() {
     }
 
     /**
-     * §139 A8: keeps a PC song on the phone for good: the original file in Music/AVSB, where the phone's own library
-     * finds it. It stays hidden from other apps (pending) until every byte is there. Answers with the library's id for it.
+     * §139 A8: keeps a PC song on the phone for good: the original file (§141: or, with lowData, a 128 kbps Opus one) in
+     * Music/AVSB, where the phone's own library finds it. "downloading" events tell the page how many bytes are in. It stays hidden from other apps (pending) until every byte is there. Answers with the library's id for it.
      */
     @PluginMethod
     fun download(call: PluginCall) {
@@ -1588,20 +1594,25 @@ class LinkPlugin : Plugin() {
             return
         }
         scope.launch {
-            runCatching { saveToMusic(id, name) }
+            runCatching { saveToMusic(id, name, call.getBoolean("lowData") == true) }
                 .onSuccess { call.resolve(JSObject().put("id", "a$it")) }
                 .onFailure { call.reject(it.message ?: "download failed") }
         }
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-    private fun saveToMusic(id: String, name: String): Long {
-        // only WAVs are sent as something else (a 16-bit FLAC) unless asked for as they are
-        val song = openSongStream(id, stopOthers = false, raw = name.endsWith(".wav", true)) ?: error("the PC can't be reached")
+    private fun saveToMusic(id: String, original: String, lowData: Boolean): Long {
+        // only WAVs are sent as something else (a 16-bit FLAC) unless asked for as they are; lowData + raw is a download
+        // to the PC: full speed and with tags
+        val song = openSongStream(id, lowData, stopOthers = false, raw = lowData || original.endsWith(".wav", true)) ?: error("the PC can't be reached")
         song.stream.use { input ->
             val size = song.contentLength
-            val room = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
-            if (size > 0 && room < size + 200L * 1024 * 1024) error("not enough space on this phone")
+            // converted on the way, so it has no length; a PC that can't convert sends its own file, which has one
+            val converted = lowData && size <= 0 && song.mime == "audio/ogg"
+            val name = if (converted) original.substringBeforeLast('.') + ".ogg" else original
+            val need = maxOf(size, 0L)
+            trimSongCache(need)
+            if (freeBytes() < need + KEEP_FREE) error("not enough space on this phone")
             val ext = name.substringAfterLast('.', "").lowercase()
             val resolver = context.contentResolver
             val row = resolver.insert(
@@ -1614,8 +1625,23 @@ class LinkPlugin : Plugin() {
                 },
             ) ?: error("Android didn't allow the file")
             try {
-                val got = (resolver.openOutputStream(row) ?: error("the file couldn't be opened")).use { input.copyTo(it, 65536) }
-                if (got == 0L || (size > 0 && got != size)) error("the download was cut off")
+                var got = 0L
+                var told = 0L
+                (resolver.openOutputStream(row) ?: error("the file couldn't be opened")).use { out ->
+                    val buf = ByteArray(65536)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        got += n
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - told >= 700) {
+                            told = now
+                            notifyListeners("downloading", JSObject().put("bytes", got))
+                        }
+                    }
+                }
+                if (got == 0L || (size > 0 && got != size) || (converted && !endsWhole(row))) error("the download was cut off")
                 resolver.update(row, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
             } catch (e: Throwable) {
                 runCatching { resolver.delete(row, null, null) }
@@ -1624,6 +1650,14 @@ class LinkPlugin : Plugin() {
             return ContentUris.parseId(row)
         }
     }
+
+    /** A converted song has no length to check, so its last Ogg page tells whether all of it came. */
+    private fun endsWhole(row: Uri): Boolean = context.contentResolver.openFileDescriptor(row, "r")?.use { fd ->
+        FileInputStream(fd.fileDescriptor).use { f ->
+            f.channel.position(maxOf(0L, f.channel.size() - 70_000))
+            f.readBytes().let { oggEnded(it, it.size) }
+        }
+    } ?: false
 
     /** Pairs from the PC's QR / iemdream://pair link. Resolves after the PC's owner answers. */
     @PluginMethod
@@ -1795,14 +1829,33 @@ class LinkPlugin : Plugin() {
         }.onFailure { call.reject(it.message ?: "no server") }
     }
 
-    /** §88 C: how much the song cache holds, for Settings. */
+    /** §88 C: what the song cache holds, its limit, and this phone's own storage, for Settings. */
     @PluginMethod
     fun songCache(call: PluginCall) {
+        trimSongCache()
         val songs = songCacheDir().listFiles { f -> !f.name.endsWith(".type") && !f.name.endsWith(".part") } ?: emptyArray()
         val out = JSObject()
         out.put("bytes", songs.sumOf { it.length() })
         out.put("songs", songs.size)
+        out.put("limit", prefs().getLong(KEY_CACHE_LIMIT, SONG_CACHE_BYTES))
+        out.put("free", freeBytes())
+        out.put("total", StatFs(context.cacheDir.path).totalBytes)
+        out.put("items", JSONArray().apply {
+            songs.sortedByDescending { it.lastModified() }.forEach {
+                put(JSONObject().put("id", it.name.removeSuffix("-low")).put("lowData", it.name.endsWith("-low")).put("bytes", it.length()))
+            }
+        })
         call.resolve(out)
+    }
+
+    /** §141: the limit the owner picked, in bytes; anything over it goes now. */
+    @PluginMethod
+    fun setSongCacheLimit(call: PluginCall) {
+        val bytes = call.getDouble("bytes")?.toLong() ?: 0L
+        if (bytes <= 0) return call.reject("no limit given")
+        prefs().edit().putLong(KEY_CACHE_LIMIT, bytes).apply()
+        trimSongCache()
+        call.resolve()
     }
 
     /** Empties the song cache (songs still downloading are left to finish). */

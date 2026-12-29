@@ -7,7 +7,8 @@ import { savedDetails, undoTrackDetails } from '../metadata'
 import { clearFavorites, isLiked, toggleLike } from '../favorites'
 import { setPlaylistHidden } from '../playlistLink'
 import { logLine } from '../logs'
-import { downloadable, downloadSongs } from '../downloads'
+import { askDownload, downloadable } from '../downloads'
+import { forgetDownload } from '../downloadPairs'
 import { phoneLink } from '../linkClient'
 
 function parentFolderOf(t: Track): string {
@@ -22,16 +23,47 @@ function formatSizeMb(bytes: number): string {
   return `${(bytes / 1_048_576).toFixed(1)} MB`
 }
 
+/** Deletes a song (or a streamed song's copy in the cache) and takes it out of the library, queue and playlists; says how it went. */
+export function useDeleteSong(): (t: Track) => Promise<boolean> {
+  const { data, replaceData, queue, setQueue, showToast } = useShell()
+  return async (t) => {
+    const res = await trashTrackOnHost(t)
+    if (!res.ok) {
+      if (res.error) showToast(`Couldn't delete "${t.title}": ${res.error}`)
+      return false
+    }
+    if (res.where === 'cache') {
+      showToast(`Removed "${t.title}" from this phone's cache`)
+      return true
+    }
+    // a downloaded copy gives its place in playlists back to the PC's song
+    const pcId = forgetDownload(t.id)
+    // Remove from active library state, queue, and playlists while keeping stats.ts intact (§72.B3)
+    replaceData({
+      ...data,
+      tracks: data.tracks.filter((x) => x.id !== t.id),
+      playlists: data.playlists.map((p) => ({
+        ...p,
+        tracks: pcId ? [...new Set(p.tracks.map((id) => (id === t.id ? pcId : id)))] : p.tracks.filter((id) => id !== t.id),
+      })),
+    })
+    if (queue.some((x) => x.id === t.id)) setQueue(queue.filter((x) => x.id !== t.id))
+    showToast(res.where === 'trash' ? `Moved "${t.title}" to the phone's trash` : `Moved "${t.title}" to the Recycle Bin`)
+    return true
+  }
+}
+
 /**
  * The song ⋮ menu, including "Hide this folder" (§71.F3) and recoverable "Delete from device…" (§72.B). On a playlist
  * page (playlistId) it also offers "Remove from playlist".
  */
 export function useTrackMenu(playlistId?: string) {
-  const { data, replaceData, queue, setQueue, push, showToast } = useShell()
+  const { data, replaceData, push, showToast } = useShell()
   const [menu, setMenu] = useState<{ x: number; y: number; track: Track } | null>(null)
   const [adding, setAdding] = useState<Track[] | null>(null)
   const [deleting, setDeleting] = useState<Track | null>(null)
   const [busyDelete, setBusyDelete] = useState(false)
+  const deleteSong = useDeleteSong()
 
   const open = (e: React.MouseEvent, track: Track) => {
     e.preventDefault()
@@ -60,30 +92,8 @@ export function useTrackMenu(playlistId?: string) {
     if (busyDelete) return
     setBusyDelete(true)
     try {
-      const res = await trashTrackOnHost(t)
+      await deleteSong(t)
       setDeleting(null)
-      if (!res.ok) {
-        if (res.error) showToast(`Couldn't delete "${t.title}": ${res.error}`)
-        return
-      }
-      if (res.where === 'cache') return showToast(`Removed "${t.title}" from this phone's cache`)
-      // Remove from active library state, queue, and playlists while keeping stats.ts intact (§72.B3)
-      replaceData({
-        ...data,
-        tracks: data.tracks.filter((x) => x.id !== t.id),
-        playlists: data.playlists.map((p) => ({
-          ...p,
-          tracks: p.tracks.filter((id) => id !== t.id),
-        })),
-      })
-      if (queue.some((x) => x.id === t.id)) {
-        setQueue(queue.filter((x) => x.id !== t.id))
-      }
-      if (res.where === 'trash') {
-        showToast(`Moved "${t.title}" to the phone's trash`)
-      } else {
-        showToast(`Moved "${t.title}" to the Recycle Bin`)
-      }
     } finally {
       setBusyDelete(false)
     }
@@ -105,7 +115,7 @@ export function useTrackMenu(playlistId?: string) {
             },
           }]
         : []),
-      ...(downloadable([t]).length ? [{ label: 'Download', icon: 'download', divider: true, onSelect: () => downloadSongs([t]) }] : []),
+      ...(downloadable([t]).length ? [{ label: 'Download', icon: 'download', divider: true, onSelect: () => askDownload([t]) }] : []),
       // §80 A: a phone song the PC doesn't have (a "missing song" in a shared playlist) goes into its library
       ...(android && !remotePc && !t.pcTwin && phoneLink?.upload
         ? [{

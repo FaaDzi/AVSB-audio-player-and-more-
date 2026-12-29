@@ -44,4 +44,37 @@ describe('downloads', () => {
     expect(canStart({ auto: true }, { offline: false, mobile: false })).toBe(true)
     expect(canStart({ auto: false }, { offline: false, mobile: true })).toBe(true)
   }, 30_000) // loads the whole player, slow while other jobs run
+
+  it('a deleted copy can be downloaded again', async () => {
+    const { downloadedAs, forgetDownload, rememberDownload } = await import('./downloadPairs')
+    rememberDownload('pc_1', 'a9')
+    expect(forgetDownload('a9')).toBe('pc_1')
+    expect(downloadedAs('pc_1')).toBeUndefined()
+    expect(forgetDownload('a9')).toBeUndefined()
+  })
+
+  it('Small converts a FLAC, but keeps a song that is about that small already', async () => {
+    const { bytesAs } = await import('./downloads')
+    expect(bytesAs({ size: 28_000_000, sec: 264 }, 'small')).toBe(264 * 16_500)
+    expect(bytesAs({ size: 28_000_000, sec: 264 }, 'original')).toBe(28_000_000)
+    expect(bytesAs({ size: 4_500_000, sec: 264 }, 'small')).toBe(4_500_000)
+    expect(bytesAs({ size: 28_000_000, sec: 0 }, 'small')).toBe(28_000_000) // length unknown: no guess
+  }, 30_000)
+
+  it('the storage slider follows the device: free + used - 1.5 GB', async () => {
+    const { cacheRange } = await import('./downloads')
+    const GB = 1024 ** 3
+    expect(cacheRange(51 * GB, 0)).toEqual({ max: 49, step: 1 })
+    expect(cacheRange(41 * GB, 10 * GB)).toEqual({ max: 49, step: 1 }) // its own songs don't shrink it
+    expect(cacheRange(4.2 * GB, 0.1 * GB)).toEqual({ max: 2.5, step: 0.5 })
+    expect(cacheRange(1 * GB, 0)).toEqual({ max: 0, step: 0.5 })
+  }, 30_000)
+
+  it('the finished note names the songs', async () => {
+    const { doneNote } = await import('./downloads')
+    expect(doneNote(['goosebumps - Travis Scott'], [])).toEqual({ heading: 'Downloaded 1 song', text: 'goosebumps - Travis Scott' })
+    expect(doneNote(['a', 'b'], [{ title: 'c', why: 'cut off' }])).toEqual({ heading: 'Downloaded 2 songs, 1 song failed', text: 'Failed: c (cut off)\na\nb' })
+    expect(doneNote([], [{ title: 'c', why: 'cut off' }]).heading).toBe('Download: 1 song failed')
+    expect(doneNote([], []).text).toBe('') // nothing happened: no note
+  }, 30_000)
 })
