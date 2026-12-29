@@ -112,7 +112,7 @@ async function work() {
 }
 
 export function downloadSongs(tracks: Track[]) {
-  if (offline()) return say('Offline Mode is on, so the PC can\'t be reached')
+  if (offline()) return say('You\'re offline, so the PC can\'t be reached')
   const wanted = downloadable(tracks)
   const inLine = new Set(queue.filter((j) => !j.auto).map((j) => j.track.id))
   const add = wanted.filter((t) => !inLine.has(t.id))
@@ -157,7 +157,7 @@ export function startDownloads(toast: Say) {
     setWaiting([...new Set([...readWaiting(), t.id])])
     resume()
   })
-  onNetworkChange(resume)
+  onNetworkChange(() => window.setTimeout(resume, 5000)) // the link to the PC needs a moment to come back
   // the PC's list arrived (linked again, app opened): try what's still waiting, at most once a minute
   let last = 0
   onTracks(() => { fresh.clear(); if (Date.now() - last > 60_000) { last = Date.now(); window.setTimeout(resume, 3000) } })

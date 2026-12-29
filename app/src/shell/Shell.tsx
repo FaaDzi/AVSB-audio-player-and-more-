@@ -9,13 +9,13 @@ import { NowPlaying } from './NowPlaying'
 import { PlayerBar } from './PlayerBar'
 import { Sidebar } from './Sidebar'
 import { PhoneMini, PhoneTabs, runPhoneBack, useKeyboardOpen, usePhone } from './PhoneNav'
-import { onPairLink } from './linkClient'
+import { isOnline, onPairLink } from './linkClient'
 import { App as CapApp } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
 import { Inspector } from './SidePanels'
 import { installRipple, useHeld } from './motion'
 import { freshPicks, nextAfterEnd, nextByButton, PlayHistory } from './queue'
-import { audioUrl, clearQueuedNext, livePosition, playTrack, seekTo, setEngineEvents, setEngineLibrary, setEngineVolume, setPaused, showPosition } from './engine'
+import { audioUrl, clearQueuedNext, inReach, livePosition, playTrack, resolveBestTrack, seekTo, setEngineEvents, setEngineLibrary, setEngineVolume, setPaused, showPosition } from './engine'
 import { featuresOf, startAnalysis } from './analysis'
 import { LEARN_AFTER, pickAutoplay } from './autoplay'
 import { host } from './host'
@@ -108,6 +108,7 @@ async function loadPlaylists(): Promise<LibraryData['playlists']> {
 
 /** §96 E: what was playing, kept so the app can open where you left off. */
 const RESUME_KEY = 'shell.resume'
+const notHere = (t: Track) => `"${t.title}" isn't on this phone, and you're offline`
 
 export function Shell() {
   const [data, setData] = useState<LibraryData | null>(null)
@@ -297,6 +298,8 @@ export function Shell() {
   }, [])
 
   const play = useCallback((t: Track, list?: Track[]) => {
+    // offline: what's playing goes on
+    if (canPlay(t) && !resolveBestTrack(t)) { setToast(notHere(t)); return }
     const now = currentRef.current
     if (now && now.id !== t.id) history.current.visit(now)
     if (list) setQueue(list)
@@ -306,7 +309,7 @@ export function Shell() {
   const step = useCallback((direction: 1 | -1) => {
     const now = currentRef.current
     // songs that can't be played now (a format not supported yet, a drive not plugged in) are passed over
-    const list = (queue.length ? queue : data?.tracks ?? []).filter(canPlay)
+    const list = (queue.length ? queue : data?.tracks ?? []).filter((t) => canPlay(t) && (inReach(t) || t.id === now?.id))
     if (!now || !list.length) return
     // Previous restarts the song when it's already a few seconds in
     if (direction === -1 && livePosition() > 3) { setPosition(0); return }
@@ -361,10 +364,11 @@ export function Shell() {
     if (!now) return null
     const ahead = repeat === 'one' ? null : history.current.peekForward()
     if (ahead) return ahead
-    const key = [now.id, shuffle, repeat, autoplay, queue.length, queue[0]?.id, queue[queue.length - 1]?.id, data?.tracks.length].join('|')
+    const key = [now.id, shuffle, repeat, autoplay, queue.length, queue[0]?.id, queue[queue.length - 1]?.id, data?.tracks.length, isOnline(), getSetting('offline_mode')].join('|')
     if (nextPick.current?.key === key) return nextPick.current.pick
-    const library = (data?.tracks ?? []).filter(canPlay)
-    const list = (queue.length ? queue : library).filter(canPlay)
+    const usable = (t: Track) => canPlay(t) && (inReach(t) || t.id === now.id)
+    const library = (data?.tracks ?? []).filter(usable)
+    const list = (queue.length ? queue : library).filter(usable)
     const pick = nextAfterEnd(shuffle ? freshPicks(list, now, history.current) : list, now, { repeat, shuffle, autoplay }, library, Math.random, (others) => {
       const heard = getListening()
       const pick = pickAutoplay(others, now, { features: featuresOf, learned: heard.learned, personal: Boolean(getSetting('personal')) && heard.autoplayed >= LEARN_AFTER })
@@ -407,8 +411,9 @@ export function Shell() {
         void playTrack(next)
       },
       onError: (t) => {
+        listening.current = null // never heard, so not in the statistics
         setPlayingState(false)
-        setToast(`Couldn't play "${t.title}"`)
+        setToast(resolveBestTrack(t) ? `Couldn't play "${t.title}"` : notHere(t))
       },
     })
   }, [])

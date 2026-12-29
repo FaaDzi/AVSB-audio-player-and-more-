@@ -276,6 +276,10 @@ export function findHigherQualityPcTrack(t: Track): Track | undefined {
   return undefined
 }
 
+const offlineNow = () => Boolean(getSetting('offline_mode')) || !isOnline()
+/** False for a PC song with no copy here while the PC can't be reached. Lists show a song's own copy when there is one. */
+export const inReach = (t: Track) => !isPcTrack(t) || !offlineNow() || Boolean(downloadedAs(t.id))
+
 /**
  * Resolves the optimal version of a track based on Data & Network settings:
  * 1. Offline Mode: Restricted strictly to local files or saved offline tracks.
@@ -283,7 +287,7 @@ export function findHigherQualityPcTrack(t: Track): Track | undefined {
  * 3. Normal Mode: Highest quality between PC and phone wins.
  */
 export function resolveBestTrack(t: Track): Track | null {
-  const isOffline = Boolean(getSetting('offline_mode')) || !isOnline()
+  const isOffline = offlineNow()
   const isLowData = getSetting('stream_quality') === 'Low Data (~128 kbps)' || Boolean(getSetting('lowdata'))
   const isPc = t.source === 'pc' || t.path.startsWith('pc:')
 
@@ -730,15 +734,12 @@ function startLevel(t: Track, start: AudioBuffer) {
   return levelForTarget(albumOrOwn(t, own), Number(getSetting('normpreamp') ?? 0))
 }
 
+/** A song that couldn't be reached offline: Play asks for it again. */
+let refused: { track: Track; at: number } | null = null
+
 /** Loads and plays a song. A newer call cancels this one, however far it got. `exact` plays `t` itself, not its best copy. */
 export async function playTrack(t: Track, autostart = true, startAt = 0, exact = false) {
   const resolved = exact ? t : resolveBestTrack(t)
-  if (!resolved) {
-    logLine('WARN', 'Player', `Cannot play "${t.title}": Offline mode active and track is not downloaded.`)
-    events.onLoading?.(false)
-    return
-  }
-  t = resolved
   const mine = ++token
   window.clearTimeout(liveRestart)
   liveTarget = null
@@ -747,6 +748,19 @@ export async function playTrack(t: Track, autostart = true, startAt = 0, exact =
     setDirectView({ info: null })
     void DirectDac.stop().catch(() => {})
   }
+  refused = resolved ? null : { track: t, at: startAt }
+  if (!resolved) {
+    logLine('WARN', 'Player', `Cannot play "${t.title}": Offline mode active and track is not downloaded.`)
+    // the song before it stops too, or it goes on playing under this one's name
+    wantPlaying = switching = false
+    queued = null
+    if (player) { player.switching = false; player.fadeStop() }
+    setEngineBuffering(false)
+    events.onLoading?.(false)
+    if (autostart) events.onError?.(t, new Error('offline'))
+    return
+  }
+  t = resolved
   // §121: with 360 off, a loaded 360 worklet keeps every mode on its thread (drops that sounded sped up): a song
   // change is a quiet moment to start the audio afresh without it
   if (player && ctx && player.spatial.workletIdle) {
@@ -1068,6 +1082,7 @@ let pausedPosition = 0
 
 export function setPaused(paused: boolean, why = 'in the app') {
   if (paused !== !wantPlaying || switching) logLine('INFO', 'Player', `${paused ? 'Paused' : 'Play'} (${why}) at ${clock(livePosition())} of "${loaded?.title ?? '?'}", ${songKind()}${switching ? ', while loading' : ''}`)
+  if (!paused && refused) { void playTrack(refused.track, true, refused.at); return }
   wantPlaying = !paused
   // back from a pause (maybe from the notification, with the app away): wake the PC link before the stream needs it
   if (!paused && loaded && isPcTrack(loaded)) void phoneLink?.ping?.().catch(() => {})

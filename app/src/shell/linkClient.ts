@@ -31,7 +31,7 @@ export interface PhoneLinkStatus {
 let mobileNow = false
 const mobileListeners = new Set<(mobile: boolean) => void>()
 export const onMobileData = () => mobileNow
-/** Called when the phone moves between Wi-Fi and mobile data. */
+/** Called when the phone moves between Wi-Fi and mobile data, or is back after having no connection at all. */
 export function onNetworkChange(cb: (mobile: boolean) => void) {
   mobileListeners.add(cb)
   return () => { mobileListeners.delete(cb) }
@@ -41,8 +41,9 @@ let onlineNow = true
 export const isOnline = () => (phoneLink ? onlineNow : typeof navigator === 'undefined' || navigator.onLine)
 function pollNetwork() {
   void phoneLink?.network?.().then(({ mobile, online }) => {
+    const back = !onlineNow && online !== false
     onlineNow = online ?? true
-    if (mobile === mobileNow) return
+    if (mobile === mobileNow && !back) return
     mobileNow = mobile
     mobileListeners.forEach((l) => l(mobile))
   }).catch(() => {})

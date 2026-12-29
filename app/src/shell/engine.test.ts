@@ -30,3 +30,32 @@ describe('Auto Low Data and the link check (§115 E)', () => {
     expect(isAdaptiveLowDataActive()).toBe(false)
   })
 })
+
+describe('a PC song while offline', () => {
+  it('stops with the reason instead of leaving the last song on, and Play asks for it again', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
+    vi.stubGlobal('window', globalThis)
+    const { inReach, playTrack, setEngineEvents, setPaused } = await import('./engine')
+    const onError = vi.fn()
+    const onLoading = vi.fn()
+    setEngineEvents({ onError, onLoading })
+    setSetting('offline_mode', true)
+    try {
+      const song = { id: 'pc_1', path: 'pc:1', source: 'pc', title: 'Layla', artist: 'Derek' } as Track
+      expect(inReach(song)).toBe(false)
+      expect(inReach({ ...song, id: 'a1', path: 'content://1', source: undefined } as Track)).toBe(true)
+      await playTrack(song)
+      expect(onError).toHaveBeenCalledTimes(1)
+      expect(onLoading).toHaveBeenLastCalledWith(false)
+      setPaused(false)
+      expect(onError).toHaveBeenCalledTimes(2)
+      // reopening the app offline is no error by itself
+      await playTrack(song, false, 50)
+      expect(onError).toHaveBeenCalledTimes(2)
+    } finally {
+      setSetting('offline_mode', false)
+      setEngineEvents({})
+      vi.unstubAllGlobals()
+    }
+  })
+})
