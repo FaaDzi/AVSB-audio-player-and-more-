@@ -1603,8 +1603,8 @@ class LinkPlugin : Plugin() {
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun saveToMusic(id: String, original: String, lowData: Boolean): Long {
         // only WAVs are sent as something else (a 16-bit FLAC) unless asked for as they are; lowData + raw is a download
-        // to the PC: full speed and with tags
-        val song = openSongStream(id, lowData, stopOthers = false, raw = lowData || original.endsWith(".wav", true)) ?: error("the PC can't be reached")
+        // to the PC: full speed and with tags. raw also keeps a second copy out of the song cache; a copy already there is used
+        val song = openSongStream(id, lowData, stopOthers = false, raw = lowData || original.endsWith(".wav", true) || cachedSongFile(id) == null) ?: error("the PC can't be reached")
         song.stream.use { input ->
             val size = song.contentLength
             // converted on the way, so it has no length; a PC that can't convert sends its own file, which has one
@@ -1851,7 +1851,7 @@ class LinkPlugin : Plugin() {
     /** §141: the limit the owner picked, in bytes; anything over it goes now. */
     @PluginMethod
     fun setSongCacheLimit(call: PluginCall) {
-        val bytes = call.getDouble("bytes")?.toLong() ?: 0L
+        val bytes = call.data.optLong("bytes") // call.getDouble gives nothing for a whole number over 2 GB
         if (bytes <= 0) return call.reject("no limit given")
         prefs().edit().putLong(KEY_CACHE_LIMIT, bytes).apply()
         trimSongCache()

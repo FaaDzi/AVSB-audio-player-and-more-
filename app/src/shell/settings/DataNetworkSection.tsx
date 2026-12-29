@@ -7,6 +7,7 @@ import { downloadPairs } from '../downloadPairs'
 import { isPcTrack, sizeLabel, useLibrary, type Track } from '../library'
 import { useDeleteSong } from '../pages/TrackMenu'
 import { useShell } from '../context'
+import { logLine } from '../logs'
 import { isOnline, onMobileData, phoneLink, type PhoneLinkStatus, type SongCache } from '../linkClient'
 import { host } from '../host'
 import { getSetting, setSetting, useSettings } from './store'
@@ -29,7 +30,8 @@ export function SongCacheRows() {
   const [sure, setSure] = useState(false)
   const [picked, setPicked] = useState<number | null>(null)
   const pickedNow = useRef<number | null>(null)
-  const refresh = () => { void phoneLink?.songCache?.().then(setInfo).catch(() => {}) }
+  // `picked` goes once the phone has answered, so the slider ends on the limit that was really saved
+  const refresh = () => { void phoneLink?.songCache?.().then((i) => { setInfo(i); setPicked(null) }).catch(() => {}) }
   useEffect(refresh, [])
 
   const copies = new Set(Object.values(downloadPairs()))
@@ -43,7 +45,7 @@ export function SongCacheRows() {
     const now = pickedNow.current
     if (now === null) return
     pickedNow.current = null
-    void phoneLink?.setSongCacheLimit?.({ bytes: now * 1024 ** 3 }).then(refresh).catch(() => {})
+    void phoneLink?.setSongCacheLimit?.({ bytes: now * 1024 ** 3 }).catch((e) => logLine('WARN', 'Library', `Space for streamed songs: ${String(e)}`)).then(refresh)
   }
   const row = (key: string, title: string, sub: (string | undefined)[], onDelete: () => void) => (
     <div className="ms-list-row" key={key}>

@@ -70,6 +70,19 @@ describe('downloads', () => {
     expect(cacheRange(1 * GB, 0)).toEqual({ max: 0, step: 0.5 })
   }, 30_000)
 
+  it('an old analysis loses its spectrogram, nothing else', async () => {
+    const { slimOldAnalyses } = await import('./downloads')
+    const small = JSON.stringify({ lufs: -9, spectrogramCols: [] })
+    store.set('analysis_a1', JSON.stringify({ lufs: -8, spectrogramCols: Array(9000).fill(-20) }))
+    store.set('analysis_a2', small)
+    store.set('shell.settings.v1', 'x'.repeat(30_000))
+    vi.stubGlobal('localStorage', new Proxy(localStorage, { ownKeys: () => [...store.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }))
+    slimOldAnalyses()
+    expect(JSON.parse(store.get('analysis_a1')!)).toEqual({ lufs: -8, spectrogramCols: [] })
+    expect(store.get('analysis_a2')).toBe(small)
+    expect(store.get('shell.settings.v1')).toHaveLength(30_000)
+  }, 30_000)
+
   it('the finished note names the songs', async () => {
     const { doneNote } = await import('./downloads')
     expect(doneNote(['goosebumps - Travis Scott'], [])).toEqual({ heading: 'Downloaded 1 song', text: 'goosebumps - Travis Scott' })

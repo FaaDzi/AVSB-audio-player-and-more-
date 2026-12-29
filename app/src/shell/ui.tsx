@@ -369,7 +369,8 @@ export function Cover({
     return <PlaceholderCover alt={alt} className={className} genre={genre} speciality={speciality} title={title} />
   }
   const base = coverUrl(id)
-  const src = attempt > 0 ? `${base}${base.includes('?') ? '&' : '?'}retry=${attempt}` : base
+  // a retry still waiting when the saved cover arrives must not touch its data: the picture broke
+  const src = attempt > 0 && !base.startsWith('data:') ? `${base}${base.includes('?') ? '&' : '?'}retry=${attempt}` : base
   return (
     <img
       className={`ms-cover ${className}`}

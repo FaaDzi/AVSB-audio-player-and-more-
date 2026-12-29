@@ -201,10 +201,25 @@ function resume() {
   void work()
 }
 
+/**
+ * Song analyses saved by old versions still hold their whole spectrogram (1.9 MB each). Two of them filled the page's
+ * 5 MB of storage, and then settings and a downloaded song's details quietly weren't saved. The picture is redrawn when asked for.
+ */
+export function slimOldAnalyses() {
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith('analysis_')) continue
+    const raw = localStorage.getItem(key) ?? ''
+    if (raw.length < 20_000) continue
+    localStorage.removeItem(key)
+    try { localStorage.setItem(key, JSON.stringify({ ...JSON.parse(raw), spectrogramCols: [] })) } catch { /* analysed again when asked for */ }
+  }
+}
+
 let started = false
-/** Called once at start (phone only does anything). */
+/** Called once at start (the downloads themselves are phone only). */
 export function startDownloads(toast: Say) {
   say = toast
+  if (!started) slimOldAnalyses()
   if (started || !phoneLink?.download) return
   started = true
   void phoneLink.addListener('downloading', ({ bytes }) => onBytes(bytes))
